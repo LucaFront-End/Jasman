@@ -1807,6 +1807,23 @@ for (const item of STATIC_PRODUCTOS_MASTER) {
   }
 }
 
+// Brand-specific official transparent cutouts (1 per brand from official product photography)
+export const BRAND_CUTOUT_FALLBACKS = {
+  Michelin: '/images/tires/brands/michelin.png',
+  BFGoodrich: '/images/tires/brands/bfgoodrich.png',
+  Goodyear: '/images/tires/brands/goodyear.png',
+  Kelly: '/images/tires/brands/kelly.png',
+  Hankook: '/images/tires/brands/hankook.png',
+  Laufenn: '/images/tires/brands/laufenn.png',
+  Pirelli: '/images/tires/brands/pirelli.png',
+  Firestone: '/images/tires/brands/firestone.png',
+  Bridgestone: '/images/tires/brands/bridgestone.png',
+  Euzkadi: '/images/tires/brands/euzkadi.png',
+  Continental: '/images/tires/brands/continental.png',
+  'General Tire': '/images/tires/brands/general.png',
+  Barum: '/images/tires/brands/barum.png',
+};
+
 // Curated studio cutouts by vehicle segment for Wix items that don't yet have a custom photo uploaded in Wix
 const STUDIO_CUTOUT_POOLS = {
   Auto: [539, 572, 590, 589, 588, 586, 546, 545, 544, 542, 540, 538, 537, 535, 569, 565, 562],
@@ -1931,7 +1948,7 @@ export function normalizeWixStoreProduct(wixItem, index = 0) {
     ? `/images/tires/tire-${localMatch.id}.png`
     : hasUploadedWixMedia
       ? wixGalleryUrls[0]
-      : `/images/tires/tire-${fallbackStaticItem.id}.png`;
+      : BRAND_CUTOUT_FALLBACKS[brand] || `/images/tires/tire-${fallbackStaticItem.id}.png`;
 
   const images =
     wixGalleryUrls.length > 0

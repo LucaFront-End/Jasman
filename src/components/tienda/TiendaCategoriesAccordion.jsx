@@ -22,7 +22,7 @@ const SUTRA_BRAND_PANELS = [
       'Compuesto EverGrip™ que mantiene distancias cortas de frenado en piso seco y mojado desde el primer hasta el último kilómetro.',
     photo:
       'https://images.unsplash.com/photo-1503376780353-7e6692767b70?auto=format&fit=crop&w=1000&q=80',
-    fallbackTire: '/images/tires/tire-539.png',
+    fallbackTire: '/images/tires/brands/michelin.png',
     fallbackMeasures: ['205/55R16', '225/45R17', '215/55R17'],
   },
   {
@@ -35,7 +35,7 @@ const SUTRA_BRAND_PANELS = [
       'Costados CoreGard™ probados en competencia todoterreno con bloques agresivos para dominar asfalto, grava, lodo y roca.',
     photo:
       'https://images.unsplash.com/photo-1533473359331-0135ef1b58bf?auto=format&fit=crop&w=1000&q=80',
-    fallbackTire: '/images/tires/tire-568.png',
+    fallbackTire: '/images/tires/brands/bfgoodrich.png',
     fallbackMeasures: ['265/70R17', '245/75R17', '31X10.50R15'],
   },
   {
@@ -48,7 +48,7 @@ const SUTRA_BRAND_PANELS = [
       'Mayor superficie de contacto bajo frenado exigente, carcasa reforzada contra baches y confort silencioso en carretera.',
     photo:
       'https://images.unsplash.com/photo-1492144534655-ae79c964c9d7?auto=format&fit=crop&w=1000&q=80',
-    fallbackTire: '/images/tires/tire-572.png',
+    fallbackTire: '/images/tires/brands/goodyear.png',
     fallbackMeasures: ['195/65R15', '205/55R16', '215/60R16'],
   },
   {
@@ -61,7 +61,7 @@ const SUTRA_BRAND_PANELS = [
       'Banda de rodamiento optimizada para alto rendimiento kilométrico, desgaste uniforme y máxima confiabilidad en uso urbano.',
     photo:
       'https://images.unsplash.com/photo-1549317661-bd32c8ce0db2?auto=format&fit=crop&w=1000&q=80',
-    fallbackTire: '/images/tires/tire-590.png',
+    fallbackTire: '/images/tires/brands/kelly.png',
     fallbackMeasures: ['175/70R14', '185/65R15', '195/65R15'],
   },
   {
@@ -74,7 +74,7 @@ const SUTRA_BRAND_PANELS = [
       'Compuestos de sílice de alta dispersión desarrollados para máxima adherencia, eficiencia energética y control deportivo.',
     photo:
       'https://images.unsplash.com/photo-1544636331-e26879cd4d9b?auto=format&fit=crop&w=1000&q=80',
-    fallbackTire: '/images/tires/tire-561.png',
+    fallbackTire: '/images/tires/brands/hankook.png',
     fallbackMeasures: ['205/55R16', '185/65R15', '285/45R21'],
   },
   {
@@ -87,7 +87,7 @@ const SUTRA_BRAND_PANELS = [
       'Diseño asimétrico de 4 canales longitudinales para evacuación rápida de agua, estabilidad en curvas y manejo dinámico.',
     photo:
       'https://images.unsplash.com/photo-1552519507-da3b142c6e3d?auto=format&fit=crop&w=1000&q=80',
-    fallbackTire: '/images/tires/tire-555.png',
+    fallbackTire: '/images/tires/brands/laufenn.png',
     fallbackMeasures: ['215/45R17', '215/55R17', '205/55R16'],
   },
   {
@@ -100,7 +100,7 @@ const SUTRA_BRAND_PANELS = [
       'Equipo original de las firmas deportivas más prestigiosas del mundo con precisión milimétrica en dirección y curvas.',
     photo:
       'https://images.unsplash.com/photo-1583121274602-3e2820c69888?auto=format&fit=crop&w=1000&q=80',
-    fallbackTire: '/images/tires/tire-589.png',
+    fallbackTire: '/images/tires/brands/pirelli.png',
     fallbackMeasures: ['225/45R17', '235/55R18', '205/55R16'],
   },
   {
@@ -113,7 +113,7 @@ const SUTRA_BRAND_PANELS = [
       'Canales hidrodinámicos y estructura robusta diseñada para brindar tracción constante y larga vida útil en ciudad y autopista.',
     photo:
       'https://images.unsplash.com/photo-1519641471654-76ce0107ad1b?auto=format&fit=crop&w=1000&q=80',
-    fallbackTire: '/images/tires/tire-542.png',
+    fallbackTire: '/images/tires/brands/firestone.png',
     fallbackMeasures: ['185/65R15', '195/65R15', '235/75R15'],
   },
   {
@@ -126,7 +126,7 @@ const SUTRA_BRAND_PANELS = [
       'Compuestos avanzados de equipo original que reducen la fricción térmica, mejoran el frenado en mojado y maximizan confort.',
     photo:
       'https://images.unsplash.com/photo-1617788138017-80ad40651399?auto=format&fit=crop&w=1000&q=80',
-    fallbackTire: '/images/tires/tire-546.png',
+    fallbackTire: '/images/tires/brands/bridgestone.png',
     fallbackMeasures: ['205/55R16', '195/65R15', '215/65R16'],
   },
   {
@@ -139,7 +139,7 @@ const SUTRA_BRAND_PANELS = [
       'Hombros reforzados de alta resistencia contra impactos y excelente tracción para autos, camionetas y carga ligera.',
     photo:
       'https://images.unsplash.com/photo-1502877338535-766e1452684a?auto=format&fit=crop&w=1000&q=80',
-    fallbackTire: '/images/tires/tire-569.png',
+    fallbackTire: '/images/tires/brands/euzkadi.png',
     fallbackMeasures: ['185/65R14', '235/75R15', '27X8.50R14'],
   },
   {
@@ -152,7 +152,7 @@ const SUTRA_BRAND_PANELS = [
       'Diseño macro-bloque de precisión alemana que acorta la distancia de frenado y eleva el kilometraje en todo clima.',
     photo:
       'https://images.unsplash.com/photo-1603584173870-7f23fdae1b7a?auto=format&fit=crop&w=1000&q=80',
-    fallbackTire: '/images/tires/tire-572.png',
+    fallbackTire: '/images/tires/brands/continental.png',
     fallbackMeasures: ['205/55R16', '195/65R15', '225/70R19.5'],
   },
   {
@@ -165,7 +165,7 @@ const SUTRA_BRAND_PANELS = [
       'Carcasa de ultra resistencia ideal para SUVs y Pick-Ups que demandan estabilidad en carretera y capacidad todoterreno.',
     photo:
       'https://images.unsplash.com/photo-1563720223185-11003d516935?auto=format&fit=crop&w=1000&q=80',
-    fallbackTire: '/images/tires/tire-568.png',
+    fallbackTire: '/images/tires/brands/general.png',
     fallbackMeasures: ['245/75R17', '235/75R15', '27X8.50R14'],
   },
   {
@@ -178,7 +178,7 @@ const SUTRA_BRAND_PANELS = [
       'Respaldada por la ingeniería europea de Grupo Continental, ofrece desgaste uniforme, bajo ruido y gran costo-kilómetro.',
     photo:
       'https://images.unsplash.com/photo-1494976388531-d1058494cdd8?auto=format&fit=crop&w=1000&q=80',
-    fallbackTire: '/images/tires/tire-538.png',
+    fallbackTire: '/images/tires/brands/barum.png',
     fallbackMeasures: ['185/60R15', '195/65R15', '205/55R16'],
   },
 ];
@@ -199,19 +199,6 @@ export default function TiendaCategoriesAccordion() {
           ? Math.min(...matched.map((p) => p.finalPriceTaxExcluded))
           : null;
 
-      const transparentCutoutItem =
-        matched.find(
-          (p) =>
-            typeof p.cutoutImage === 'string' &&
-            p.cutoutImage.startsWith('/images/tires/') &&
-            p.cutoutImage.endsWith('.png')
-        ) ||
-        allForBrand.find(
-          (p) =>
-            typeof p.cutoutImage === 'string' &&
-            p.cutoutImage.startsWith('/images/tires/') &&
-            p.cutoutImage.endsWith('.png')
-        );
       const meta = BRAND_META[panel.brandKey];
 
       return {
@@ -219,7 +206,7 @@ export default function TiendaCategoriesAccordion() {
         logo: meta?.logo || null,
         count: allForBrand.length,
         minPrice,
-        tireCutout: transparentCutoutItem?.cutoutImage || panel.fallbackTire,
+        tireCutout: panel.fallbackTire,
         href: `/llantas/catalogo?brand=${encodeURIComponent(panel.brandKey)}`,
       };
     });
