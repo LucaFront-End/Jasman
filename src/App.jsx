@@ -145,12 +145,12 @@ export default function App() {
             path="/alineacion-y-balanceo-promocion-cdmx-octubre"
             element={<LandingAlineacionPage />}
           />
-          <Route path="/promociones/:slug" element={<LandingAlineacionPage />} />
-          <Route path="/promocion/:slug" element={<LandingAlineacionPage />} />
-          <Route path="/promociones" element={<LandingAlineacionPage />} />
+          <Route path="/promociones/:slug" element={<LandingAlineacionPage key={pathname} />} />
+          <Route path="/promocion/:slug" element={<LandingAlineacionPage key={pathname} />} />
+          <Route path="/promociones" element={<LandingAlineacionPage key={pathname} />} />
           <Route
             path="/promociones/alineacion-y-balanceo"
-            element={<LandingAlineacionPage />}
+            element={<LandingAlineacionPage key={pathname} />}
           />
 
           {/* Main corporate site routes */}

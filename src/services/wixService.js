@@ -372,12 +372,54 @@ export function normalizeWixBranch(b) {
   };
 }
 
-const ALIGNMENT_ROUTE_SLUGS = new Set([
+export const ALIGNMENT_ROUTE_SLUGS = new Set([
   'alineacion-y-balanceo',
   'alineacion-y-balanceo-promo',
   'alineacion-y-balanceo-ads',
   'promocion-alineacion-y-balanceo',
 ]);
+
+export function normalizeCmsDateOnly(raw) {
+  if (!raw) return '';
+  if (raw instanceof Date) {
+    return Number.isNaN(raw.getTime()) ? '' : raw.toISOString().slice(0, 10);
+  }
+  if (typeof raw === 'object' && raw.$date) {
+    return normalizeCmsDateOnly(raw.$date);
+  }
+  const match = String(raw).trim().match(/^(\d{4}-\d{2}-\d{2})/);
+  return match ? match[1] : '';
+}
+
+export function getMexicoTodayIsoDate() {
+  try {
+    return new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'America/Mexico_City',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).format(new Date());
+  } catch {
+    return new Date().toISOString().slice(0, 10);
+  }
+}
+
+export function evaluatePromoDateWindow(
+  startDateRaw,
+  endDateRaw,
+  todayStr = getMexicoTodayIsoDate()
+) {
+  const startDate = normalizeCmsDateOnly(startDateRaw);
+  const endDate = normalizeCmsDateOnly(endDateRaw);
+
+  if (startDate && todayStr < startDate) {
+    return { isAvailable: false, status: 'upcoming', startDate, endDate };
+  }
+  if (endDate && todayStr > endDate) {
+    return { isAvailable: false, status: 'expired', startDate, endDate };
+  }
+  return { isAvailable: true, status: 'active', startDate, endDate };
+}
 
 export function normalizePromoSlug(raw = '') {
   let decoded = String(raw || '');
@@ -526,8 +568,16 @@ export async function getLandingPromotion(slug = null) {
           slug: cleanSlug,
           headline: 'Alineación y Balanceo en las 4 Llantas',
           subheadline: 'Desde $750.00 MXN (IVA Incluido) · Rin 13" al 17"',
+          seoTitle: 'Promoción Alineación y Balanceo desde $750 | JASMAN Automotriz',
+          seoDescription:
+            'Aprovecha nuestra promoción de Alineación Computarizada 3D y Balanceo en las 4 llantas desde $750 MXN en sucursales participantes JASMAN.',
+          seoContent: '',
           bannerImage: '/images/promo-landing-banner.jpg',
           validBranches: [],
+          startDate: '',
+          endDate: '',
+          isAvailable: true,
+          availabilityStatus: 'active',
           matchedExactSlug: false,
           source: 'local-fallback',
         };
@@ -538,9 +588,17 @@ export async function getLandingPromotion(slug = null) {
         title: 'Promoción Jasman Automotriz',
         slug: cleanSlug,
         headline: 'Promoción Jasman Automotriz',
-        subheadline: 'Ubica tu sucursal Jasman más cercana y cotiza por WhatsApp',
+        subheadline: 'Esta promoción ya no se encuentra disponible por el momento.',
+        seoTitle: 'Promoción no disponible | JASMAN Automotriz',
+        seoDescription:
+          'La promoción solicitada ya no está disponible por el momento. Visita la página de inicio de JASMAN Automotriz para conocer nuestras promociones y servicios vigentes.',
+        seoContent: '',
         bannerImage: '/images/promo-landing-banner.jpg',
         validBranches: [],
+        startDate: '',
+        endDate: '',
+        isAvailable: false,
+        availabilityStatus: 'not-found',
         matchedExactSlug: false,
         notFound: true,
         source: 'slug-not-found',
@@ -561,8 +619,16 @@ export async function getLandingPromotion(slug = null) {
     slug: cleanSlug || 'alineacion-y-balanceo',
     headline: 'Alineación y Balanceo en las 4 Llantas',
     subheadline: 'Desde $750.00 MXN (IVA Incluido) · Rin 13" al 17"',
+    seoTitle: 'Promoción Alineación y Balanceo desde $750 | JASMAN Automotriz',
+    seoDescription:
+      'Aprovecha nuestra promoción de Alineación Computarizada 3D y Balanceo en las 4 llantas desde $750 MXN en sucursales participantes JASMAN.',
+    seoContent: '',
     bannerImage: '/images/promo-landing-banner.jpg',
     validBranches: [],
+    startDate: '',
+    endDate: '',
+    isAvailable: true,
+    availabilityStatus: 'active',
     matchedExactSlug: false,
     source: 'local-fallback',
   };
@@ -573,19 +639,54 @@ function normalizePromoItem(item, prehydratedBranches = null) {
     item.tituloDePromocin || item.title || 'Promoción Especial Jasman';
   const fallbackSub =
     item.title && item.title !== headline ? item.title : '';
+  const subheadline = item.secundariaDePromocin || fallbackSub;
 
   const validBranches = Array.isArray(prehydratedBranches)
     ? prehydratedBranches
     : mapReferencedBranchEntries(item.sucursalesVlidas);
+
+  const seoTitle =
+    String(item.tituloSeo || item.seoTitle || '').trim() ||
+    `${headline} | JASMAN Automotriz`;
+  const seoDescription =
+    String(
+      item.metadescripcin ||
+        item.metadescripcion ||
+        item.metaDescription ||
+        ''
+    ).trim() ||
+    String(
+      subheadline ||
+        `Aprovecha ${headline} en sucursales participantes de JASMAN Automotriz en México.`
+    ).trim();
+  const seoContent = String(
+    item.contenidoSeo ||
+      item.contenidoDeSeo ||
+      item.textoSeo ||
+      item.descripcionSeo ||
+      ''
+  ).trim();
+
+  const windowInfo = evaluatePromoDateWindow(
+    item.fechaDeInicio,
+    item.fechaFinal
+  );
 
   return {
     id: item._id,
     title: item.title || headline,
     slug: item.slug || 'alineacion-y-balanceo',
     headline,
-    subheadline: item.secundariaDePromocin || fallbackSub,
+    subheadline,
+    seoTitle,
+    seoDescription,
+    seoContent,
     bannerImage: formatWixImageUrl(item.imagenDePromocin, '/images/promo-landing-banner.jpg'),
     validBranches,
+    startDate: windowInfo.startDate,
+    endDate: windowInfo.endDate,
+    isAvailable: windowInfo.isAvailable,
+    availabilityStatus: windowInfo.status,
     createdDate: item._createdDate,
     updatedDate: item._updatedDate,
     raw: item,

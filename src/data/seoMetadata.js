@@ -709,21 +709,7 @@ export function resolveSeoForLocation({
     }
   }
 
-  // Alignment promotional fallback
-  if (
-    cleanPath.includes('alineacion') ||
-    cleanPath.includes('alineación')
-  ) {
-    return {
-      title: 'Promoción Alineación y Balanceo | JASMAN Automotriz',
-      description:
-        'Aprovecha nuestras promociones de alineación y balanceo en sucursales JASMAN participantes. Agenda tu cita en línea hoy mismo.',
-      canonicalUrl: `${CANONICAL_ORIGIN}${cleanPath}`,
-    };
-  }
-
-  return {
-    ...TALLER_ROUTE_SEO['/'],
-    canonicalUrl: `${CANONICAL_ORIGIN}${cleanPath === '/' ? '' : cleanPath}`,
-  };
+  // Dynamic promotional routes & catch-all CMS slugs are managed directly by LandingAlineacionPage
+  // (and /api/promo-page SSR <head> injection), so SeoManager does not overwrite them on query updates.
+  return null;
 }

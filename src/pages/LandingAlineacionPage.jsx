@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
-import { Link, useParams, useLocation } from 'react-router-dom';
+import { Link, useParams, useLocation, useNavigate } from 'react-router-dom';
 import { MapContainer, TileLayer, Marker, Popup, Polyline, useMap } from 'react-leaflet';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
@@ -25,6 +25,7 @@ import {
   saveBookingLead,
   normalizePromoSlug,
   mergeSucursalesWithWix,
+  ALIGNMENT_ROUTE_SLUGS,
 } from '../services/wixService';
 import { BRAND_META } from '../data/productosMasterData';
 
@@ -79,6 +80,27 @@ function computeBranchesForLocation(loc, branchesList) {
     }
   }
   return getClosestBranches(loc.lat, loc.lng, 4, branchesList);
+}
+
+function upsertHeadMetaTag(selector, createEl, attrName, value) {
+  if (typeof document === 'undefined' || !value) return;
+  let el = document.head.querySelector(selector);
+  if (!el) {
+    el = createEl();
+    document.head.appendChild(el);
+  }
+  el.setAttribute(attrName, value);
+}
+
+const ES_MONTHS = [
+  'enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio',
+  'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre',
+];
+
+function formatCmsDateEs(isoDate) {
+  if (!isoDate || !/^\d{4}-\d{2}-\d{2}$/.test(isoDate)) return '';
+  const [year, month, day] = isoDate.split('-').map(Number);
+  return `${day} de ${ES_MONTHS[(month || 1) - 1] || ''} de ${year}`;
 }
 import {
   MapPin, Phone, MessageCircle, Navigation, Search, CheckCircle,
@@ -221,27 +243,76 @@ const adsPopularPostalCodes = [
 export default function LandingAlineacionPage({ promoVariant = 'all' }) {
   const { slug } = useParams();
   const location = useLocation();
+  const navigate = useNavigate();
   const isAdsPromo = promoVariant === 'ads';
   const quickCpList = isAdsPromo ? adsPopularPostalCodes : popularPostalCodes;
 
+  const requestedSlug = isAdsPromo
+    ? 'alineacion-y-balanceo-promo'
+    : normalizePromoSlug(slug || location.pathname || '');
+  const isAlignmentRoute = isAdsPromo || ALIGNMENT_ROUTE_SLUGS.has(requestedSlug);
+  const ssrInitialPromo =
+    typeof window !== 'undefined' &&
+    window.__INITIAL_PROMO__ &&
+    normalizePromoSlug(window.__INITIAL_PROMO__.slug) === requestedSlug
+      ? window.__INITIAL_PROMO__
+      : null;
+
   // Dynamic promotion state loaded from Wix CMS "Landingdepromociones"
-  const [promotion, setPromotion] = useState({
-    id: 'default',
-    title: 'Promoción Vigente Jasman',
-    slug: isAdsPromo ? 'alineacion-y-balanceo-promo' : 'alineacion-y-balanceo',
-    headline: 'Promoción Especial Jasman',
-    subheadline: 'Cotiza y agenda en línea en sucursales participantes',
-    bannerImage: '/images/promo-landing-banner.jpg',
-    validBranches: [],
-    source: 'wix-connecting',
+  const [promotion, setPromotion] = useState(() => {
+    if (ssrInitialPromo) return ssrInitialPromo;
+    if (isAlignmentRoute) {
+      return {
+        id: 'default-alineacion',
+        title: 'Alineación y Balanceo',
+        slug: requestedSlug || 'alineacion-y-balanceo',
+        headline: 'Alineación y Balanceo en las 4 Llantas',
+        subheadline: 'Desde $750.00 MXN (IVA Incluido) · Rin 13" al 17"',
+        seoTitle: 'Promoción Alineación y Balanceo desde $750 | JASMAN Automotriz',
+        seoDescription:
+          'Aprovecha nuestra promoción de Alineación Computarizada 3D y Balanceo en las 4 llantas desde $750 MXN en sucursales participantes JASMAN.',
+        seoContent: '',
+        bannerImage: '/images/promo-landing-banner.jpg',
+        validBranches: [],
+        startDate: '',
+        endDate: '',
+        isAvailable: true,
+        availabilityStatus: 'active',
+        source: 'wix-connecting',
+      };
+    }
+    return {
+      id: 'loading-promo',
+      title: 'Promoción Jasman Automotriz',
+      slug: requestedSlug || '',
+      headline: '',
+      subheadline: '',
+      seoTitle: '',
+      seoDescription: '',
+      seoContent: '',
+      bannerImage: '',
+      validBranches: [],
+      startDate: '',
+      endDate: '',
+      isAvailable: true,
+      availabilityStatus: 'active',
+      source: 'wix-connecting',
+    };
   });
+  const [isLoadingPromo, setIsLoadingPromo] = useState(
+    () => !ssrInitialPromo && !isAlignmentRoute
+  );
   const [allBranches, setAllBranches] = useState([]);
   const [isPromoBranchFiltered, setIsPromoBranchFiltered] = useState(isAdsPromo);
   const [isSyncingCms, setIsSyncingCms] = useState(true);
   const [, setIsWixConnected] = useState(false);
 
   // Input state
-  const [postalCode, setPostalCode] = useState('02710');
+  const [postalCode, setPostalCode] = useState(() => {
+    if (typeof window === 'undefined') return '02710';
+    const cpParam = new URLSearchParams(window.location.search).get('cp');
+    return cpParam && cpParam.toLowerCase() !== 'gps' ? cpParam : '02710';
+  });
   const [loading, setLoading] = useState(false);
   const [geoLoading, setGeoLoading] = useState(false);
   const [geoError, setGeoError] = useState(null);
@@ -279,6 +350,91 @@ export default function LandingAlineacionPage({ promoVariant = 'all' }) {
   const allBranchesRef = useRef([]);
   const currentLocationRef = useRef(currentLocation);
 
+  // Push / replace browser URL query params (?cp=...&sucursal=...) preserving UTM/ad tracking params
+  const updateUrlBranchHistory = ({ branchId, cp } = {}, { replace = false } = {}) => {
+    if (typeof window === 'undefined') return;
+    const params = new URLSearchParams(window.location.search);
+    if (cp !== undefined) {
+      const cleanCp = String(cp || '').trim();
+      if (cleanCp) {
+        params.set('cp', cleanCp);
+      } else {
+        params.delete('cp');
+      }
+    }
+    if (branchId !== undefined) {
+      const cleanId = String(branchId || '').trim();
+      if (cleanId) {
+        params.set('sucursal', cleanId);
+      } else {
+        params.delete('sucursal');
+      }
+    }
+    const qs = params.toString();
+    const nextSearch = qs ? `?${qs}` : '';
+    if (nextSearch !== window.location.search) {
+      navigate({ pathname: location.pathname, search: nextSearch }, { replace });
+    }
+  };
+
+  const handleSelectBranch = (branch, { replace = false } = {}) => {
+    if (!branch) return;
+    setSelectedBranch(branch);
+    setBookingBranchId(branch.id);
+    updateUrlBranchHistory({ branchId: branch.id }, { replace });
+  };
+
+  // Helper to hydrate location coords from a URL ?cp=... parameter
+  const resolveLocationForQuery = async (rawQuery, activeBranches) => {
+    const query = String(rawQuery || '').trim();
+    if (!query || query.toLowerCase() === 'gps') return null;
+    const cpMatch = query.match(/^(?:c\.?\s*p\.?\s*)?(\d{5})$/i) || query.match(/\b(\d{5})\b/);
+    if (cpMatch) {
+      const cp = cpMatch[1];
+      const wixCp = await getWixPostalCode(cp);
+      const resolved = wixCp || (await resolvePostalCodeCoords(cp));
+      return {
+        cp: resolved.cp,
+        name: resolved.name,
+        lat: resolved.lat,
+        lng: resolved.lng,
+        isGps: false,
+        searchQuery: null,
+        resolvedPlace: null,
+      };
+    }
+
+    let smart = searchBranchesSmart(activeBranches, query, { maxRadiusKm: 120, minResults: 4 });
+    let resolvedPlaceObj = null;
+    if (smart.mode === 'empty') {
+      const geo = await geocodeMexicoPlaceAsync(query);
+      if (geo) {
+        resolvedPlaceObj = { query: normalizeSearchText(query), ...geo };
+        smart = searchBranchesSmart(activeBranches, query, {
+          resolvedPlace: resolvedPlaceObj,
+          maxRadiusKm: 120,
+          minResults: 4,
+        });
+      }
+    }
+    if (smart.results.length > 0) {
+      const [lat, lng] =
+        smart.mode === 'text'
+          ? getBranchCoords(smart.results[0])
+          : smart.centerCoords || getBranchCoords(smart.results[0]);
+      return {
+        cp: query,
+        name: smart.contextLabel || `Búsqueda: "${query}"`,
+        lat,
+        lng,
+        isGps: false,
+        searchQuery: query,
+        resolvedPlace: resolvedPlaceObj,
+      };
+    }
+    return null;
+  };
+
   // Sync with Wix CMS "Landingdepromociones" & "Sucursales"
   useEffect(() => {
     let isSubscribed = true;
@@ -294,18 +450,36 @@ export default function LandingAlineacionPage({ promoVariant = 'all' }) {
           ? 'alineacion-y-balanceo-promo'
           : normalizePromoSlug(slug || cleanPathSlug || '');
 
-        const [promoData, wixBranches] = await Promise.all([
-          getLandingPromotion(currentSlug),
-          getWixBranches(),
-        ]);
+        const hasMatchingSsr =
+          typeof window !== 'undefined' &&
+          window.__INITIAL_PROMO__ &&
+          normalizePromoSlug(window.__INITIAL_PROMO__.slug) === currentSlug;
+
+        if (!hasMatchingSsr && !isAdsPromo && !ALIGNMENT_ROUTE_SLUGS.has(currentSlug)) {
+          setIsLoadingPromo(true);
+        }
+
+        const promoPromise = getLandingPromotion(currentSlug);
+        const branchesPromise = getWixBranches();
+
+        promoPromise.then((earlyPromo) => {
+          if (!isSubscribed || !earlyPromo) return;
+          setPromotion(earlyPromo);
+          setIsWixConnected(earlyPromo.source === 'wix-cms');
+          setIsLoadingPromo(false);
+        }).catch(() => {
+          if (isSubscribed) setIsLoadingPromo(false);
+        });
+
+        const [promoData, wixBranches] = await Promise.all([promoPromise, branchesPromise]);
 
         if (!isSubscribed) return;
 
         if (promoData) {
           setPromotion(promoData);
           setIsWixConnected(promoData.source === 'wix-cms');
-          document.title = `${promoData.headline || promoData.title} | Jasman Automotriz`;
         }
+        setIsLoadingPromo(false);
 
         // 1. Build complete branch catalog prioritizing live Wix CMS "Sucursales"
         const fullCatalog =
@@ -366,15 +540,53 @@ export default function LandingAlineacionPage({ promoVariant = 'all' }) {
         setAllBranches(resolvedBranches);
         setIsPromoBranchFiltered(isFiltered);
 
-        const loc = currentLocationRef.current;
+        // Restore URL ?cp= & ?sucursal= if present when landing/navigating
+        const initParams =
+          typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : null;
+        const initCp = initParams?.get('cp') || '';
+        const initBranchParam = initParams?.get('sucursal') || '';
+
+        let loc = currentLocationRef.current;
+        if (initCp && initCp.toLowerCase() !== 'gps' && initCp !== loc?.cp) {
+          const urlLoc = await resolveLocationForQuery(initCp, resolvedBranches).catch(() => null);
+          if (urlLoc && isSubscribed) {
+            loc = urlLoc;
+            currentLocationRef.current = urlLoc;
+            setCurrentLocation(urlLoc);
+            setPostalCode(initCp);
+          }
+        }
+
         const closestNow = computeBranchesForLocation(loc, resolvedBranches);
+        const urlMatchedBranch = initBranchParam
+          ? closestNow.find((b) => b.id === initBranchParam || b.wixId === initBranchParam) ||
+            resolvedBranches.find((b) => b.id === initBranchParam || b.wixId === initBranchParam)
+          : null;
+
+        if (urlMatchedBranch && !closestNow.some((b) => b.id === urlMatchedBranch.id)) {
+          const [bLat, bLng] = getBranchCoords(urlMatchedBranch);
+          const dist = calculateDistanceKm(loc.lat, loc.lng, bLat, bLng);
+          closestNow.unshift({
+            ...urlMatchedBranch,
+            lat: bLat,
+            lng: bLng,
+            distanceKm: dist,
+            distanceFormatted: formatDistance(dist),
+          });
+        }
+
+        const pickedBranch = urlMatchedBranch
+          ? closestNow.find((b) => b.id === urlMatchedBranch.id) || urlMatchedBranch
+          : closestNow[0] || null;
+
         setNearbyBranches(closestNow);
-        setSelectedBranch(closestNow[0] || null);
-        setBookingBranchId(closestNow[0]?.id || '');
+        setSelectedBranch(pickedBranch);
+        setBookingBranchId(pickedBranch?.id || '');
         setIsSyncingCms(false);
       } catch (err) {
         console.warn('Wix Headless sync error:', err);
         if (isSubscribed) {
+          setIsLoadingPromo(false);
           if (allBranchesRef.current.length === 0) {
             const fallbackBranches = isAdsPromo
               ? getAdsPromoBranches(sucursalesWithCoords)
@@ -397,8 +609,92 @@ export default function LandingAlineacionPage({ promoVariant = 'all' }) {
     return () => { isSubscribed = false; };
   }, [slug, location.pathname, isAdsPromo]);
 
-  // Initial automatic geolocation request on mount (reads latest allBranchesRef on async callback)
+  // Keep <title>, <meta name="description">, Open Graph, and canonical synced to active promotion SEO fields
   useEffect(() => {
+    if (isLoadingPromo || !promotion || typeof document === 'undefined') return;
+    const seoTitle =
+      promotion.seoTitle ||
+      `${promotion.headline || promotion.title || 'Promoción Vigente'} | JASMAN Automotriz`;
+    const seoDesc =
+      promotion.seoDescription ||
+      promotion.subheadline ||
+      'Cotiza y agenda en línea en sucursales participantes de JASMAN Automotriz.';
+    const cleanPath = location.pathname === '/' ? '' : location.pathname;
+    const canonicalUrl = `https://www.jasman.com.mx${cleanPath}`;
+    const rawImg = promotion.bannerImage || '/images/promo-landing-banner.jpg';
+    const ogImage = rawImg.startsWith('http')
+      ? rawImg
+      : `https://www.jasman.com.mx${rawImg.startsWith('/') ? '' : '/'}${rawImg}`;
+
+    document.title = seoTitle;
+    upsertHeadMetaTag(
+      'meta[name="description"]',
+      () => {
+        const m = document.createElement('meta');
+        m.setAttribute('name', 'description');
+        return m;
+      },
+      'content',
+      seoDesc
+    );
+    upsertHeadMetaTag(
+      'meta[property="og:title"]',
+      () => {
+        const m = document.createElement('meta');
+        m.setAttribute('property', 'og:title');
+        return m;
+      },
+      'content',
+      seoTitle
+    );
+    upsertHeadMetaTag(
+      'meta[property="og:description"]',
+      () => {
+        const m = document.createElement('meta');
+        m.setAttribute('property', 'og:description');
+        return m;
+      },
+      'content',
+      seoDesc
+    );
+    upsertHeadMetaTag(
+      'meta[property="og:image"]',
+      () => {
+        const m = document.createElement('meta');
+        m.setAttribute('property', 'og:image');
+        return m;
+      },
+      'content',
+      ogImage
+    );
+    upsertHeadMetaTag(
+      'meta[property="og:url"]',
+      () => {
+        const m = document.createElement('meta');
+        m.setAttribute('property', 'og:url');
+        return m;
+      },
+      'content',
+      canonicalUrl
+    );
+    upsertHeadMetaTag(
+      'link[rel="canonical"]',
+      () => {
+        const l = document.createElement('link');
+        l.setAttribute('rel', 'canonical');
+        return l;
+      },
+      'href',
+      canonicalUrl
+    );
+  }, [promotion, location.pathname, isLoadingPromo]);
+
+  // Initial automatic geolocation request on mount (skipped if URL already specifies ?cp= or ?sucursal=)
+  useEffect(() => {
+    if (typeof window !== 'undefined') {
+      const initParams = new URLSearchParams(window.location.search);
+      if (initParams.has('cp') || initParams.has('sucursal')) return;
+    }
     if (typeof navigator !== 'undefined' && navigator.geolocation) {
       setGeoLoading(true);
       navigator.geolocation.getCurrentPosition(
@@ -442,8 +738,36 @@ export default function LandingAlineacionPage({ promoVariant = 'all' }) {
       return;
     }
     const closest = computeBranchesForLocation(currentLocation, allBranches);
+    const urlBranchParam =
+      typeof window !== 'undefined'
+        ? new URLSearchParams(window.location.search).get('sucursal')
+        : '';
+
+    const activePreferredId = urlBranchParam || selectedBranch?.id || '';
+    const extraSelected = activePreferredId
+      ? allBranches.find((b) => b.id === activePreferredId || b.wixId === activePreferredId)
+      : null;
+
+    if (extraSelected && !closest.some((b) => b.id === extraSelected.id)) {
+      const [bLat, bLng] = getBranchCoords(extraSelected);
+      const dist = calculateDistanceKm(currentLocation.lat, currentLocation.lng, bLat, bLng);
+      closest.unshift({
+        ...extraSelected,
+        lat: bLat,
+        lng: bLng,
+        distanceKm: dist,
+        distanceFormatted: formatDistance(dist),
+      });
+    }
+
     setNearbyBranches(closest);
     setSelectedBranch((prev) => {
+      if (urlBranchParam) {
+        const urlMatch = closest.find(
+          (b) => b.id === urlBranchParam || b.wixId === urlBranchParam
+        );
+        if (urlMatch) return urlMatch;
+      }
       if (
         prev &&
         closest.some((b) => b.id === prev.id || (b.wixId && b.wixId === prev.wixId))
@@ -453,10 +777,58 @@ export default function LandingAlineacionPage({ promoVariant = 'all' }) {
       return closest[0] || null;
     });
     setBookingBranchId((prevId) => {
+      if (urlBranchParam && closest.some((b) => b.id === urlBranchParam || b.wixId === urlBranchParam)) {
+        const m = closest.find((b) => b.id === urlBranchParam || b.wixId === urlBranchParam);
+        return m?.id || prevId;
+      }
       if (prevId && allBranches.some((b) => b.id === prevId)) return prevId;
       return closest[0]?.id || '';
     });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [allBranches, currentLocation]);
+
+  // Restore branch / CP state cleanly on Browser Back & Forward navigation
+  useEffect(() => {
+    if (!allBranches || allBranches.length === 0) return undefined;
+    let active = true;
+    const params = new URLSearchParams(location.search);
+    const branchParam = params.get('sucursal') || '';
+    const cpParam = params.get('cp') || '';
+
+    async function syncFromHistoryUrl() {
+      if (cpParam && cpParam.toLowerCase() !== 'gps' && cpParam !== currentLocationRef.current?.cp) {
+        const nextLoc = await resolveLocationForQuery(cpParam, allBranches).catch(() => null);
+        if (nextLoc && active) {
+          setPostalCode(cpParam);
+          currentLocationRef.current = nextLoc;
+          setCurrentLocation(nextLoc);
+        }
+      }
+      if (!active) return;
+
+      if (branchParam) {
+        const match = allBranches.find(
+          (b) => b.id === branchParam || b.wixId === branchParam
+        );
+        if (match && selectedBranch?.id !== match.id) {
+          setSelectedBranch(match);
+          setBookingBranchId(match.id);
+        }
+      } else if (cpParam && cpParam.toLowerCase() !== 'gps') {
+        const closest = computeBranchesForLocation(currentLocationRef.current, allBranches);
+        if (closest[0]) {
+          setSelectedBranch(closest[0]);
+          setBookingBranchId(closest[0].id);
+        }
+      }
+    }
+
+    syncFromHistoryUrl();
+    return () => {
+      active = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [location.search, allBranches]);
 
   // Sync booking branch id when selected branch changes
   useEffect(() => {
@@ -503,6 +875,7 @@ export default function LandingAlineacionPage({ promoVariant = 'all' }) {
         setNearbyBranches(closest);
         setSelectedBranch(closest[0] || null);
         setBookingBranchId(closest[0]?.id || '');
+        updateUrlBranchHistory({ cp, branchId: closest[0]?.id || '' });
         return;
       }
 
@@ -542,6 +915,7 @@ export default function LandingAlineacionPage({ promoVariant = 'all' }) {
         setNearbyBranches(matches);
         setSelectedBranch(matches[0] || null);
         setBookingBranchId(matches[0]?.id || '');
+        updateUrlBranchHistory({ cp: query, branchId: matches[0]?.id || '' });
       } else {
         setGeoError('No pudimos localizar esa búsqueda. Intenta con un código postal de 5 dígitos, ciudad, dirección o usa tu GPS.');
       }
@@ -582,6 +956,7 @@ export default function LandingAlineacionPage({ promoVariant = 'all' }) {
         setNearbyBranches(closest);
         setSelectedBranch(closest[0] || null);
         setBookingBranchId(closest[0]?.id || '');
+        updateUrlBranchHistory({ cp: 'gps', branchId: closest[0]?.id || '' });
         setGeoLoading(false);
         setGeoError(null);
       },
@@ -609,7 +984,21 @@ export default function LandingAlineacionPage({ promoVariant = 'all' }) {
 
   const promoDisplayTitle = promotion.headline || promotion.title || 'Promoción Vigente Jasman';
   const promoTextLower = `${promotion.headline || ''} ${promotion.title || ''} ${promotion.subheadline || ''} ${promotion.slug || ''}`.toLowerCase();
-  const isAlignmentPromo = isAdsPromo || /alineaci[oó]n|balanceo|750/.test(promoTextLower);
+  const isAlignmentPromo =
+    !isLoadingPromo &&
+    (isAdsPromo ||
+      ALIGNMENT_ROUTE_SLUGS.has(requestedSlug) ||
+      /alineaci[oó]n|balanceo|750/.test(promoTextLower));
+  const primaryBranch = selectedBranch || nearbyBranches[0];
+  const otherNearbyBranches = nearbyBranches.filter((b) => b.id !== primaryBranch?.id);
+  const validityWindowLabel =
+    promotion.startDate && promotion.endDate
+      ? `Del ${formatCmsDateEs(promotion.startDate)} al ${formatCmsDateEs(promotion.endDate)}`
+      : promotion.endDate
+        ? `Hasta el ${formatCmsDateEs(promotion.endDate)}`
+        : promotion.startDate
+          ? `Desde el ${formatCmsDateEs(promotion.startDate)}`
+          : '';
 
   // Build WhatsApp URL with "SW-" standard prefix and dynamic Wix promo Title sent directly to the branch phone
   const getWhatsAppPromoUrl = (branch, bookingDetails = null) => {
@@ -669,8 +1058,6 @@ export default function LandingAlineacionPage({ promoVariant = 'all' }) {
     setConfirmedBooking(saved);
   };
 
-  const primaryBranch = selectedBranch || nearbyBranches[0];
-
   // Map Bounds to encompass user and closest branch
   const mapBounds = primaryBranch && currentLocation ? [
     [currentLocation.lat, currentLocation.lng],
@@ -681,7 +1068,7 @@ export default function LandingAlineacionPage({ promoVariant = 'all' }) {
     ? [
       {
         q: '¿Qué incluye el servicio de Alineación y Balanceo desde $750.00 MXN?',
-        a: 'Incluye la alineación computarizada 3D de alta precisión en las 4 llantas, el balanceo dinámico y estático de las 4 ruedas para rines desde 13" hasta 17", inspección visual de seguridad de 25 puntos en suspensión y frenos, y calibración de presión de inflado.'
+        a: 'Incluye la alineación computarizada 3D de alta precisión en las 4 llantas, el balanceo dinámico y estático de las 4 ruedas para rines desde 13" hasta 17", inspección visual de seguridad en 72 puntos en suspensión y frenos, y calibración de presión de inflado.'
       },
       {
         q: '¿Cómo sé si mi auto necesita alineación y balanceo?',
@@ -715,7 +1102,7 @@ export default function LandingAlineacionPage({ promoVariant = 'all' }) {
       },
       {
         q: '¿La instalación incluye revisión de seguridad y garantía?',
-        a: 'Sí. Todos los servicios de llantas y mantenimiento en Jasman Automotriz incluyen instalación profesional con equipo calibrado, inspección visual de seguridad de 25 puntos en suspensión y garantía directa en taller.'
+        a: 'Sí. Todos los servicios de llantas y mantenimiento en Jasman Automotriz incluyen instalación profesional con equipo calibrado, inspección visual de seguridad en 72 puntos en suspensión y frenos y garantía directa en taller.'
       },
       {
         q: '¿Es necesario agendar cita previa o puedo llegar directo?',
@@ -727,8 +1114,175 @@ export default function LandingAlineacionPage({ promoVariant = 'all' }) {
       }
     ];
 
+  const cleanLandingUrl = `https://www.jasman.com.mx${location.pathname === '/' ? '' : location.pathname}`;
+  const landingSchema = {
+    '@context': 'https://schema.org',
+    '@type': 'WebPage',
+    name: promotion.seoTitle || promoDisplayTitle,
+    description: promotion.seoDescription || promotion.subheadline || 'Promociones y servicios JASMAN Automotriz en México.',
+    url: cleanLandingUrl,
+    publisher: {
+      '@type': 'Organization',
+      name: 'Jasman Automotriz',
+      url: 'https://www.jasman.com.mx',
+    },
+  };
+
+  if (!isLoadingPromo && (promotion.isAvailable === false || promotion.notFound === true)) {
+    const unavailableTitle = promotion.seoTitle || promotion.headline || promotion.title || 'Promoción no disponible';
+    const unavailableDesc =
+      promotion.seoDescription ||
+      promotion.subheadline ||
+      'La promoción ya no está disponible por el momento.';
+
+    return (
+      <div
+        className="landing-root"
+        style={{
+          background: '#0B0D17',
+          color: C.white,
+          minHeight: '85vh',
+          width: '100%',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          padding: '130px 20px 80px',
+          boxSizing: 'border-box',
+        }}
+      >
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{ __html: JSON.stringify(landingSchema) }}
+        />
+
+        <div
+          style={{
+            maxWidth: 700,
+            width: '100%',
+            background: 'rgba(26,31,54,0.92)',
+            border: '1px solid rgba(255,255,255,0.12)',
+            borderRadius: 24,
+            padding: 'clamp(28px, 5vw, 48px)',
+            textAlign: 'center',
+            boxShadow: '0 24px 60px rgba(0,0,0,0.55)',
+          }}
+        >
+          <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 18 }}>
+            <span
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 8,
+                padding: '6px 18px',
+                borderRadius: 9999,
+                background: 'rgba(196,30,36,0.16)',
+                border: '1px solid rgba(232,53,59,0.4)',
+                color: '#FF7A7E',
+                fontFamily: F.heading,
+                fontWeight: 800,
+                fontSize: 12,
+                letterSpacing: '0.08em',
+                textTransform: 'uppercase',
+              }}
+            >
+              <AlertCircle size={15} />
+              {promotion.availabilityStatus === 'upcoming'
+                ? 'PROMOCIÓN PRÓXIMA A INICIAR'
+                : 'PROMOCIÓN FUERA DE VIGENCIA'}
+            </span>
+          </div>
+
+          <h1
+            style={{
+              fontFamily: F.heading,
+              fontWeight: 900,
+              fontSize: 'clamp(1.6rem, 3.6vw, 2.35rem)',
+              color: C.white,
+              lineHeight: 1.2,
+              margin: '0 0 14px',
+            }}
+          >
+            {unavailableTitle}
+          </h1>
+
+          {unavailableDesc && (
+            <p
+              style={{
+                fontSize: 15.5,
+                color: 'rgba(255,255,255,0.78)',
+                lineHeight: 1.65,
+                maxWidth: 580,
+                margin: '0 auto 24px',
+              }}
+            >
+              {unavailableDesc}
+            </p>
+          )}
+
+          <div
+            style={{
+              padding: '18px 22px',
+              borderRadius: 16,
+              background: 'rgba(255,255,255,0.06)',
+              border: '1px solid rgba(255,255,255,0.14)',
+              marginBottom: 26,
+            }}
+          >
+            <p
+              style={{
+                fontFamily: F.heading,
+                fontWeight: 800,
+                fontSize: 17,
+                color: '#FBBF24',
+                margin: 0,
+              }}
+            >
+              La promoción ya no está disponible por el momento.
+            </p>
+            {validityWindowLabel && (
+              <p
+                style={{
+                  fontSize: 13,
+                  color: 'rgba(255,255,255,0.68)',
+                  margin: '8px 0 0',
+                }}
+              >
+                Vigencia de campaña: {validityWindowLabel}
+              </p>
+            )}
+          </div>
+
+          <Link
+            to="/"
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: 10,
+              padding: '14px 30px',
+              borderRadius: 9999,
+              background: C.red,
+              color: C.white,
+              fontFamily: F.heading,
+              fontWeight: 800,
+              fontSize: 15,
+              textDecoration: 'none',
+              boxShadow: '0 8px 24px rgba(196,30,36,0.4)',
+            }}
+          >
+            Ver la página de inicio <ArrowRight size={17} />
+          </Link>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="landing-root" style={{ background: '#F8F9FA', color: C.charcoal, minHeight: '100vh', width: '100%', overflowX: 'hidden' }}>
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(landingSchema) }}
+      />
 
       <section className="landing-hero-section" style={{
         background: '#0B0D17',
@@ -772,22 +1326,40 @@ export default function LandingAlineacionPage({ promoVariant = 'all' }) {
               background: '#1A1F36',
               width: '100%',
             }}>
-              <img
-                src={promotion.bannerImage}
-                alt={`${promotion.headline} Jasman Automotriz`}
-                onError={(e) => {
-                  e.currentTarget.onerror = null;
-                  e.currentTarget.src = '/images/promo-landing-banner.jpg';
-                }}
-                style={{
+              {isLoadingPromo || !promotion.bannerImage ? (
+                <div style={{
                   width: '100%',
-                  height: 'auto',
-                  display: 'block',
-                  maxHeight: '500px',
-                  objectFit: 'contain',
-                  objectPosition: 'center',
-                }}
-              />
+                  aspectRatio: '3 / 1',
+                  minHeight: 260,
+                  background: 'linear-gradient(90deg, #161B30 0%, #232A48 50%, #161B30 100%)',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  color: 'rgba(255,255,255,0.65)',
+                  fontFamily: F.heading,
+                  fontWeight: 700,
+                  fontSize: 14,
+                }}>
+                  Cargando promoción vigente...
+                </div>
+              ) : (
+                <img
+                  src={promotion.bannerImage}
+                  alt={`${promotion.headline} Jasman Automotriz`}
+                  onError={(e) => {
+                    e.currentTarget.onerror = null;
+                    e.currentTarget.src = '/images/promo-landing-banner.jpg';
+                  }}
+                  style={{
+                    width: '100%',
+                    height: 'auto',
+                    display: 'block',
+                    maxHeight: '500px',
+                    objectFit: 'contain',
+                    objectPosition: 'center',
+                  }}
+                />
+              )}
             </div>
 
             {/* Quick CTA Action Bar Below Banner */}
@@ -816,10 +1388,10 @@ export default function LandingAlineacionPage({ promoVariant = 'all' }) {
                 </div>
                 <div>
                   <div style={{ fontFamily: F.heading, fontWeight: 800, fontSize: 17, color: C.white }}>
-                    {promotion.headline}
+                    {isLoadingPromo ? 'Cargando promoción...' : promotion.headline}
                   </div>
                   <div style={{ color: 'rgba(255,255,255,0.75)', fontSize: 13, marginTop: 2 }}>
-                    {promotion.subheadline}
+                    {isLoadingPromo ? 'Sincronizando detalles desde el sistema Jasman' : promotion.subheadline}
                   </div>
                 </div>
               </div>
@@ -890,21 +1462,29 @@ export default function LandingAlineacionPage({ promoVariant = 'all' }) {
               background: '#1A1F36',
               marginBottom: 14,
             }}>
-              <img
-                src={promotion.bannerImage}
-                alt={`${promotion.headline} Jasman Automotriz`}
-                onError={(e) => {
-                  e.currentTarget.onerror = null;
-                  e.currentTarget.src = '/images/promo-landing-banner.jpg';
-                }}
-                style={{
+              {isLoadingPromo || !promotion.bannerImage ? (
+                <div style={{
                   width: '100%',
                   height: '100%',
-                  display: 'block',
-                  objectFit: 'contain',
-                  objectPosition: 'center',
-                }}
-              />
+                  background: 'linear-gradient(90deg, #161B30 0%, #232A48 50%, #161B30 100%)',
+                }} />
+              ) : (
+                <img
+                  src={promotion.bannerImage}
+                  alt={`${promotion.headline} Jasman Automotriz`}
+                  onError={(e) => {
+                    e.currentTarget.onerror = null;
+                    e.currentTarget.src = '/images/promo-landing-banner.jpg';
+                  }}
+                  style={{
+                    width: '100%',
+                    height: '100%',
+                    display: 'block',
+                    objectFit: 'contain',
+                    objectPosition: 'center',
+                  }}
+                />
+              )}
             </div>
 
             {/* Mobile Value Card */}
@@ -1439,8 +2019,8 @@ export default function LandingAlineacionPage({ promoVariant = 'all' }) {
 
             </div>
 
-            {/* 2. Other nearby branches (2nd, 3rd, 4th) */}
-            {nearbyBranches.length > 1 && (
+            {/* 2. Other nearby branches */}
+            {otherNearbyBranches.length > 0 && (
               <div className="landing-other-branches" style={{
                 background: C.white, borderRadius: 20, padding: '20px 18px',
                 border: `1px solid ${C.border}`, boxShadow: '0 4px 20px rgba(0,0,0,0.03)',
@@ -1464,7 +2044,7 @@ export default function LandingAlineacionPage({ promoVariant = 'all' }) {
                     }}
                   >
                     <span style={{ fontFamily: F.heading, fontWeight: 700, fontSize: 14, color: C.navy, display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                      <MapPin size={16} color={C.red} /> Ver {nearbyBranches.length - 1} otras sucursales cercanas
+                      <MapPin size={16} color={C.red} /> Ver {otherNearbyBranches.length} otras sucursales cercanas
                     </span>
                     <ChevronDown
                       size={18}
@@ -1490,13 +2070,10 @@ export default function LandingAlineacionPage({ promoVariant = 'all' }) {
                   className={`landing-other-branches-list ${showOtherBranches ? 'is-open' : ''}`}
                   style={{ flexDirection: 'column', gap: 10, marginTop: 12 }}
                 >
-                  {nearbyBranches.slice(1).map((branch) => (
+                  {otherNearbyBranches.map((branch) => (
                     <div
                       key={branch.id}
-                      onClick={() => {
-                        setSelectedBranch(branch);
-                        setBookingBranchId(branch.id);
-                      }}
+                      onClick={() => handleSelectBranch(branch)}
                       style={{
                         padding: '12px 14px',
                         borderRadius: 12,
@@ -1639,16 +2216,13 @@ export default function LandingAlineacionPage({ promoVariant = 'all' }) {
                   </Marker>
 
                   {/* Secondary Branch Markers */}
-                  {nearbyBranches.slice(1).map(branch => (
+                  {otherNearbyBranches.map(branch => (
                     <Marker
                       key={branch.id}
                       position={[branch.lat, branch.lng]}
                       icon={secondaryBranchIcon}
                       eventHandlers={{
-                        click: () => {
-                          setSelectedBranch(branch);
-                          setBookingBranchId(branch.id);
-                        },
+                        click: () => handleSelectBranch(branch),
                       }}
                     >
                       <Popup>
@@ -1657,10 +2231,7 @@ export default function LandingAlineacionPage({ promoVariant = 'all' }) {
                           {branch.distanceFormatted} de distancia<br />
                           <button
                             type="button"
-                            onClick={() => {
-                              setSelectedBranch(branch);
-                              setBookingBranchId(branch.id);
-                            }}
+                            onClick={() => handleSelectBranch(branch)}
                             style={{
                               marginTop: 6, padding: '3px 8px', background: C.navy,
                               color: C.white, border: 'none', borderRadius: 4, cursor: 'pointer', fontSize: 11,
@@ -1687,10 +2258,7 @@ export default function LandingAlineacionPage({ promoVariant = 'all' }) {
                           position={[branch.lat, branch.lng]}
                           icon={otherBranchIcon}
                           eventHandlers={{
-                            click: () => {
-                              setSelectedBranch(branch);
-                              setBookingBranchId(branch.id);
-                            },
+                            click: () => handleSelectBranch(branch),
                           }}
                         >
                           <Popup>
@@ -1706,10 +2274,7 @@ export default function LandingAlineacionPage({ promoVariant = 'all' }) {
                               </div>
                               <button
                                 type="button"
-                                onClick={() => {
-                                  setSelectedBranch(branch);
-                                  setBookingBranchId(branch.id);
-                                }}
+                                onClick={() => handleSelectBranch(branch)}
                                 style={{
                                   marginTop: 6, width: '100%', padding: '5px 10px',
                                   background: C.red, color: C.white, border: 'none',
@@ -1823,8 +2388,8 @@ export default function LandingAlineacionPage({ promoVariant = 'all' }) {
                   badge: 'Equipo Calibrado',
                 },
                 {
-                  title: 'Inspección de Seguridad 25 Puntos',
-                  desc: 'Revisión integral de suspensión, dirección y presión de inflado durante tu visita para que viajes con total tranquilidad.',
+                  title: 'Inspección de Seguridad en 72 Puntos',
+                  desc: 'Revisión integral en 72 puntos de suspensión, dirección, frenos y presión de inflado durante tu visita para que viajes con total tranquilidad.',
                   icon: <Compass size={20} color={C.red} />,
                   image: '/images/service-suspension.png',
                   badge: 'Seguridad Total',
@@ -2033,7 +2598,16 @@ export default function LandingAlineacionPage({ promoVariant = 'all' }) {
                     <div style={{ position: 'relative' }}>
                       <select
                         value={bookingBranchId}
-                        onChange={e => setBookingBranchId(e.target.value)}
+                        onChange={e => {
+                          const nextId = e.target.value;
+                          const picked = allBranches.find((b) => b.id === nextId);
+                          if (picked) {
+                            handleSelectBranch(picked);
+                          } else {
+                            setBookingBranchId(nextId);
+                            updateUrlBranchHistory({ branchId: nextId });
+                          }
+                        }}
                         style={{
                           width: '100%', maxWidth: '100%', padding: '13px 36px 13px 14px', borderRadius: 12,
                           background: '#1F2438', border: '1px solid rgba(255,255,255,0.25)',
@@ -2426,8 +3000,55 @@ export default function LandingAlineacionPage({ promoVariant = 'all' }) {
             ))}
           </div>
 
+          {/* SEO Info, Campaign Dates & Content driven by Wix CMS */}
+          {(promotion.seoTitle || promotion.seoDescription || promotion.seoContent || validityWindowLabel) && (
+            <div style={{
+              marginTop: 28,
+              padding: '20px 24px',
+              borderRadius: 14,
+              background: C.white,
+              border: `1px solid ${C.border}`,
+            }}>
+              <h3 style={{
+                fontFamily: F.heading,
+                fontWeight: 800,
+                fontSize: 16,
+                color: C.navy,
+                margin: '0 0 8px',
+              }}>
+                {promotion.seoTitle || promoDisplayTitle}
+              </h3>
+              {promotion.seoDescription && (
+                <p style={{ fontSize: 13.5, color: C.gray, lineHeight: 1.65, margin: 0 }}>
+                  {promotion.seoDescription}
+                </p>
+              )}
+              {promotion.seoContent && (
+                <p style={{ fontSize: 13, color: C.charcoal, lineHeight: 1.65, margin: '10px 0 0' }}>
+                  {promotion.seoContent}
+                </p>
+              )}
+              {validityWindowLabel && (
+                <div style={{
+                  marginTop: 12,
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 6,
+                  padding: '4px 12px',
+                  borderRadius: 9999,
+                  background: '#FEF2F2',
+                  color: C.red,
+                  fontSize: 12,
+                  fontWeight: 700,
+                }}>
+                  <Calendar size={13} /> Vigencia: {validityWindowLabel}
+                </div>
+              )}
+            </div>
+          )}
+
           {/* Legal restrictions footer note driven dynamically by active CMS promotion */}
-          <div style={{ marginTop: 36, padding: '16px 20px', borderRadius: 12, background: C.white, border: `1px solid ${C.border}`, fontSize: 11, color: C.gray, lineHeight: 1.6 }}>
+          <div style={{ marginTop: 18, padding: '16px 20px', borderRadius: 12, background: C.white, border: `1px solid ${C.border}`, fontSize: 11, color: C.gray, lineHeight: 1.6 }}>
             <strong>Términos y condiciones de la promoción:</strong>{' '}
             {isAlignmentPromo ? (
               <>

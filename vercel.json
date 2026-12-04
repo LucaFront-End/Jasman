@@ -13,6 +13,11 @@
     { "source": "/sitemap-tienda-categorias.xml", "destination": "/api/sitemap?type=tienda-categorias" },
     { "source": "/sitemap-productos.xml", "destination": "/api/sitemap?type=productos" },
     { "source": "/api/(.*)", "destination": "/api/$1" },
+    { "source": "/promociones", "destination": "/api/promo-page" },
+    { "source": "/promociones/:slug", "destination": "/api/promo-page?slug=:slug" },
+    { "source": "/promocion/:slug", "destination": "/api/promo-page?slug=:slug" },
+    { "source": "/(promocion-[^/]+)", "destination": "/api/promo-page?slug=$1" },
+    { "source": "/(alineacion-y-balanceo[^/]*)", "destination": "/api/promo-page?slug=$1" },
     { "source": "/((?!api/).*)", "destination": "/index.html" }
   ]
 }

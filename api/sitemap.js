@@ -336,9 +336,30 @@ const SITEMAP_BUILDERS = {
     }
 
     const cmsPromos = await fetchWixCollectionAll('Landingdepromociones', 50, 4);
+    const todayMexico = (() => {
+      try {
+        return new Intl.DateTimeFormat('en-CA', {
+          timeZone: 'America/Mexico_City',
+          year: 'numeric',
+          month: '2-digit',
+          day: '2-digit',
+        }).format(new Date());
+      } catch {
+        return todayIso;
+      }
+    })();
+
     for (const p of cmsPromos) {
       const slug = normalizePromoSlug(p?.slug || p?.title || '');
       if (!slug || slug === 'promociones') continue;
+
+      const startRaw = typeof p?.fechaDeInicio === 'object' ? p?.fechaDeInicio?.$date : p?.fechaDeInicio;
+      const endRaw = typeof p?.fechaFinal === 'object' ? p?.fechaFinal?.$date : p?.fechaFinal;
+      const startDate = String(startRaw || '').trim().match(/^(\d{4}-\d{2}-\d{2})/)?.[1] || '';
+      const endDate = String(endRaw || '').trim().match(/^(\d{4}-\d{2}-\d{2})/)?.[1] || '';
+      if (startDate && todayMexico < startDate) continue;
+      if (endDate && todayMexico > endDate) continue;
+
       const promoPath = `/${encodeURIComponent(slug)}`;
       const lastmod = toIsoDate(p?._updatedDate || p?.lastUpdated, todayIso);
       const existing = byPath.get(promoPath);
