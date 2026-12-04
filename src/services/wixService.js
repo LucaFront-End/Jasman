@@ -205,9 +205,9 @@ function haversineDistanceKm(lat1, lng1, lat2, lng2) {
   const a =
     Math.sin(dLat / 2) * Math.sin(dLat / 2) +
     Math.cos((lat1 * Math.PI) / 180) *
-      Math.cos((lat2 * Math.PI) / 180) *
-      Math.sin(dLng / 2) *
-      Math.sin(dLng / 2);
+    Math.cos((lat2 * Math.PI) / 180) *
+    Math.sin(dLng / 2) *
+    Math.sin(dLng / 2);
   return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
 }
 
@@ -634,9 +634,23 @@ export async function getLandingPromotion(slug = null) {
   };
 }
 
+function humanizePromoSlug(rawSlug = '') {
+  const clean = normalizePromoSlug(rawSlug)
+    .replace(/^promocion-/, '')
+    .replace(/-/g, ' ')
+    .trim();
+  if (!clean) return '';
+  return clean.replace(/\b\w/g, (ch) => ch.toUpperCase());
+}
+
 function normalizePromoItem(item, prehydratedBranches = null) {
-  const headline =
-    item.tituloDePromocin || item.title || 'Promoción Especial Jasman';
+  const headline = String(
+    item.tituloDePromocin ||
+      item.title ||
+      item.tituloSeo ||
+      humanizePromoSlug(item.slug) ||
+      'Promoción Jasman'
+  ).trim();
   const fallbackSub =
     item.title && item.title !== headline ? item.title : '';
   const subheadline = item.secundariaDePromocin || fallbackSub;
@@ -651,20 +665,20 @@ function normalizePromoItem(item, prehydratedBranches = null) {
   const seoDescription =
     String(
       item.metadescripcin ||
-        item.metadescripcion ||
-        item.metaDescription ||
-        ''
+      item.metadescripcion ||
+      item.metaDescription ||
+      ''
     ).trim() ||
     String(
       subheadline ||
-        `Aprovecha ${headline} en sucursales participantes de JASMAN Automotriz en México.`
+      `Aprovecha ${headline} en sucursales participantes de JASMAN Automotriz en México.`
     ).trim();
   const seoContent = String(
     item.contenidoSeo ||
-      item.contenidoDeSeo ||
-      item.textoSeo ||
-      item.descripcionSeo ||
-      ''
+    item.contenidoDeSeo ||
+    item.textoSeo ||
+    item.descripcionSeo ||
+    ''
   ).trim();
 
   const windowInfo = evaluatePromoDateWindow(

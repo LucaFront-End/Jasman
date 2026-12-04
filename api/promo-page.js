@@ -166,8 +166,23 @@ async function fetchPromotionsFromWix() {
   }
 }
 
+function humanizePromoSlug(rawSlug = '') {
+  const clean = normalizePromoSlug(rawSlug)
+    .replace(/^promocion-/, '')
+    .replace(/-/g, ' ')
+    .trim();
+  if (!clean) return '';
+  return clean.replace(/\b\w/g, (ch) => ch.toUpperCase());
+}
+
 function buildCompactPromoPayload(rawItem, cleanSlug, matchedExactSlug) {
-  const headline = rawItem.tituloDePromocin || rawItem.title || 'Promoción Especial Jasman';
+  const headline = String(
+    rawItem.tituloDePromocin ||
+      rawItem.title ||
+      rawItem.tituloSeo ||
+      humanizePromoSlug(rawItem.slug || cleanSlug) ||
+      'Promoción Jasman'
+  ).trim();
   const fallbackSub = rawItem.title && rawItem.title !== headline ? rawItem.title : '';
   const subheadline = rawItem.secundariaDePromocin || fallbackSub;
   const seoTitle =

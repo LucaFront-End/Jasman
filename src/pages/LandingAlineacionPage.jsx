@@ -687,7 +687,34 @@ export default function LandingAlineacionPage({ promoVariant = 'all' }) {
       'href',
       canonicalUrl
     );
-  }, [promotion, location.pathname, isLoadingPromo]);
+
+    const realPromoName = String(
+      promotion.headline || promotion.title || seoTitle
+    ).trim();
+    const cleanPromoSlug = normalizePromoSlug(
+      promotion.slug || requestedSlug || location.pathname
+    );
+
+    const syncDataLayerPage = () => {
+      if (typeof window === 'undefined') return;
+      window.dataLayer = window.dataLayer || [];
+      window.dataLayer.push({
+        jasman_page: {
+          business_unit: 'JASMAN Automotriz',
+          page_path: location.pathname,
+          page_title: seoTitle,
+          page_type: 'promotion_detail',
+          page_url: canonicalUrl,
+          promotion_name: realPromoName,
+          promotion_slug: cleanPromoSlug,
+        },
+      });
+    };
+
+    syncDataLayerPage();
+    const dlTimer = window.setTimeout(syncDataLayerPage, 650);
+    return () => window.clearTimeout(dlTimer);
+  }, [promotion, location.pathname, isLoadingPromo, requestedSlug]);
 
   // Initial automatic geolocation request on mount (skipped if URL already specifies ?cp= or ?sucursal=)
   useEffect(() => {
@@ -1155,6 +1182,16 @@ export default function LandingAlineacionPage({ promoVariant = 'all' }) {
           dangerouslySetInnerHTML={{ __html: JSON.stringify(landingSchema) }}
         />
 
+        {/* Hidden GTM Tag 5 & 7 selector compatibility node for unavailable promos */}
+        <div className="landing-hero-bar" style={{ display: 'none' }} aria-hidden="true">
+          <div>
+            <div />
+            <div>
+              <div>{promotion.headline || promotion.title || unavailableTitle}</div>
+            </div>
+          </div>
+        </div>
+
         <div
           style={{
             maxWidth: 700,
@@ -1387,11 +1424,32 @@ export default function LandingAlineacionPage({ promoVariant = 'all' }) {
                   <Wrench size={22} />
                 </div>
                 <div>
-                  <div style={{ fontFamily: F.heading, fontWeight: 800, fontSize: 17, color: C.white }}>
-                    {isLoadingPromo ? 'Cargando promoción...' : promotion.headline}
+                  <div
+                    style={{
+                      fontFamily: F.heading,
+                      fontWeight: 800,
+                      fontSize: 17,
+                      color: C.white,
+                      minWidth: isLoadingPromo ? 220 : undefined,
+                      minHeight: isLoadingPromo ? 20 : undefined,
+                      borderRadius: isLoadingPromo ? 6 : undefined,
+                      background: isLoadingPromo ? 'rgba(255,255,255,0.12)' : undefined,
+                    }}
+                  >
+                    {isLoadingPromo ? '' : promotion.headline}
                   </div>
-                  <div style={{ color: 'rgba(255,255,255,0.75)', fontSize: 13, marginTop: 2 }}>
-                    {isLoadingPromo ? 'Sincronizando detalles desde el sistema Jasman' : promotion.subheadline}
+                  <div
+                    style={{
+                      color: 'rgba(255,255,255,0.75)',
+                      fontSize: 13,
+                      marginTop: isLoadingPromo ? 6 : 2,
+                      minWidth: isLoadingPromo ? 170 : undefined,
+                      minHeight: isLoadingPromo ? 14 : undefined,
+                      borderRadius: isLoadingPromo ? 6 : undefined,
+                      background: isLoadingPromo ? 'rgba(255,255,255,0.08)' : undefined,
+                    }}
+                  >
+                    {isLoadingPromo ? '' : promotion.subheadline}
                   </div>
                 </div>
               </div>
