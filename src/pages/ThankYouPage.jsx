@@ -62,7 +62,9 @@ export default function ThankYouPage() {
   const [orderDetails, setOrderDetails] = useState(() => {
     if (typeof window === 'undefined') return null;
     try {
-      const cached = window.sessionStorage.getItem(LAST_CHECKOUT_STORAGE_KEY);
+      const cached =
+        window.sessionStorage.getItem(LAST_CHECKOUT_STORAGE_KEY) ||
+        window.localStorage.getItem(LAST_CHECKOUT_STORAGE_KEY);
       if (cached) {
         const parsed = JSON.parse(cached);
         if (!parsed.timestamp || Date.now() - parsed.timestamp < 2 * 60 * 60 * 1000) {
@@ -70,7 +72,7 @@ export default function ThankYouPage() {
         }
       }
     } catch {
-      // ignore sessionStorage read errors
+      // ignore storage read errors
     }
     return null;
   });

@@ -335,6 +335,7 @@ export default function TiendaCartDrawer() {
         err?.message ||
         'No se pudo iniciar el Checkout Seguro. Intenta nuevamente o escríbenos por WhatsApp.'
       );
+    } finally {
       setCheckoutLoading(false);
     }
   };
@@ -1129,7 +1130,7 @@ export default function TiendaCartDrawer() {
                 {checkoutLoading ? (
                   <>
                     <Loader2 size={15} className="animate-spin" />
-                    <span>Redirigiendo a Pago Seguro...</span>
+                    <span>Abriendo Pago Seguro...</span>
                   </>
                 ) : isLegacyCopyRoute ? (
                   <>

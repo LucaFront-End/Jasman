@@ -567,10 +567,93 @@ export async function clearWixCurrentCart() {
 }
 
 /**
+ * Opens a placeholder browser tab synchronously during a user click gesture so
+ * strict popup blockers (Safari iOS/macOS, Chrome, Firefox, Edge) allow the
+ * subsequent asynchronous redirect once the Wix Checkout URL resolves.
+ */
+export function openPendingCheckoutTab() {
+  if (typeof window === 'undefined') return null;
+
+  // Omit 'noopener' in windowFeatures so browsers return the Window handle
+  // instead of null, allowing navigation after /api/checkout resolves.
+  const tab = window.open('about:blank', '_blank');
+  if (!tab) return null;
+
+  try {
+    tab.document.open();
+    tab.document.write(`<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Conectando con Checkout Seguro | Jasman TIRES</title>
+    <style>
+      * { box-sizing: border-box; margin: 0; padding: 0; }
+      body {
+        min-height: 100vh;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 24px;
+        background: #0D101C;
+        color: #FFFFFF;
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      }
+      .card {
+        width: 100%;
+        max-width: 420px;
+        padding: 36px 28px;
+        border-radius: 20px;
+        background: rgba(255, 255, 255, 0.05);
+        border: 1px solid rgba(255, 255, 255, 0.12);
+        text-align: center;
+        box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
+      }
+      .spinner {
+        width: 42px;
+        height: 42px;
+        margin: 0 auto 20px;
+        border-radius: 50%;
+        border: 3px solid rgba(255, 255, 255, 0.18);
+        border-top-color: #C41E24;
+        animation: spin 0.85s linear infinite;
+      }
+      h1 {
+        font-size: 18px;
+        font-weight: 800;
+        letter-spacing: 0.01em;
+        margin-bottom: 10px;
+      }
+      p {
+        font-size: 13.5px;
+        line-height: 1.5;
+        color: rgba(255, 255, 255, 0.72);
+      }
+      strong { color: #FFFFFF; }
+      @keyframes spin { to { transform: rotate(360deg); } }
+    </style>
+  </head>
+  <body>
+    <main class="card">
+      <div class="spinner" aria-hidden="true"></div>
+      <h1>Conectando con Checkout Seguro...</h1>
+      <p>Validando tu carrito y precios oficiales en <strong>checkout.jasman.com.mx</strong></p>
+    </main>
+  </body>
+</html>`);
+    tab.document.close();
+  } catch {
+    // ignore cross-origin or document write restrictions
+  }
+
+  return tab;
+}
+
+/**
  * Syncs Jasman's cart items into Wix eCommerce Current Cart (reusing existing
  * synced cart when already up-to-date), creates a Wix Checkout, generates a
  * Wix Redirect Session targeting https://checkout.jasman.com.mx,
- * caches the snapshot for /thank-you, and redirects the browser.
+ * caches the snapshot for /thank-you, and opens checkout in a new tab.
  */
 export async function redirectToJasmanWixCheckout({
   cartItems = [],
@@ -580,13 +663,19 @@ export async function redirectToJasmanWixCheckout({
   totalTireUnits = 0,
   liveEstimate = null,
   customer = null,
+  checkoutWindow = null,
 } = {}) {
-  return runExclusiveCartOp(async () => {
-    if (!Array.isArray(cartItems) || cartItems.length === 0) {
-      throw new Error('Tu carrito está vacío.');
-    }
+  if (!Array.isArray(cartItems) || cartItems.length === 0) {
+    throw new Error('Tu carrito está vacío.');
+  }
 
-    await ensureWixCheckoutSession();
+  // Open target tab synchronously during the click gesture before awaiting async ops.
+  const pendingTab =
+    typeof window !== 'undefined' ? checkoutWindow || openPendingCheckoutTab() : null;
+
+  return runExclusiveCartOp(async () => {
+    try {
+      await ensureWixCheckoutSession();
 
     const resolvedEntries = await resolveWixLineItems(cartItems);
     if (resolvedEntries.length === 0) {
@@ -805,40 +894,90 @@ export async function redirectToJasmanWixCheckout({
           Number(syncedCart?.subtotal?.amount) ||
           computedSubtotalNum;
 
-        window.sessionStorage.setItem(
-          LAST_CHECKOUT_STORAGE_KEY,
-          JSON.stringify({
-            checkoutId,
-            items: snapshotItems,
-            totalQuantity:
-              totalTireUnits ||
-              snapshotItems.reduce((acc, curr) => acc + (curr.quantity || 1), 0),
-            subtotal: formatMXN(computedSubtotalNum),
-            subtotalAmount: computedSubtotalNum,
-            total: formatMXN(computedTotalNum),
-            totalAmount: computedTotalNum,
-            isFreeShipping: liveEstimate ? liveEstimate.isFreeShipping : true,
-            shipping:
-              liveEstimate && !liveEstimate.isFreeShipping
-                ? formatMXN(liveEstimate.shippingAmount)
-                : 'GRATIS',
-            discount:
-              computedDiscountNum > 0 ? `-${formatMXN(computedDiscountNum)}` : null,
-            couponCode: liveEstimate?.appliedCoupon?.code || couponCode || '',
-            currency: 'MXN',
-            timestamp: Date.now(),
-          })
-        );
+        const serializedSnapshot = JSON.stringify({
+          checkoutId,
+          items: snapshotItems,
+          totalQuantity:
+            totalTireUnits ||
+            snapshotItems.reduce((acc, curr) => acc + (curr.quantity || 1), 0),
+          subtotal: formatMXN(computedSubtotalNum),
+          subtotalAmount: computedSubtotalNum,
+          total: formatMXN(computedTotalNum),
+          totalAmount: computedTotalNum,
+          isFreeShipping: liveEstimate ? liveEstimate.isFreeShipping : true,
+          shipping:
+            liveEstimate && !liveEstimate.isFreeShipping
+              ? formatMXN(liveEstimate.shippingAmount)
+              : 'GRATIS',
+          discount:
+            computedDiscountNum > 0 ? `-${formatMXN(computedDiscountNum)}` : null,
+          couponCode: liveEstimate?.appliedCoupon?.code || couponCode || '',
+          currency: 'MXN',
+          timestamp: Date.now(),
+        });
+
+        try {
+          window.sessionStorage.setItem(LAST_CHECKOUT_STORAGE_KEY, serializedSnapshot);
+        } catch {
+          // ignore sessionStorage quota errors
+        }
+        try {
+          window.localStorage.setItem(LAST_CHECKOUT_STORAGE_KEY, serializedSnapshot);
+        } catch {
+          // ignore localStorage quota errors
+        }
       } catch (storageErr) {
         console.warn('[Jasman Checkout] Failed to cache checkout snapshot:', storageErr);
       }
 
-      window.location.href = checkoutUrl;
+      if (pendingTab) {
+        if (pendingTab.closed) {
+          return {
+            checkoutId,
+            checkoutUrl,
+            cancelledByTabClose: true,
+          };
+        }
+        try {
+          pendingTab.opener = null;
+        } catch {
+          // ignore opener assignment restrictions
+        }
+        pendingTab.location.replace(checkoutUrl);
+        try {
+          pendingTab.focus?.();
+        } catch {
+          // ignore focus restrictions
+        }
+      } else {
+        const retryTab = window.open(checkoutUrl, '_blank');
+        if (retryTab) {
+          try {
+            retryTab.opener = null;
+            retryTab.focus?.();
+          } catch {
+            // ignore opener/focus restrictions
+          }
+        } else {
+          // Locked single-window WebView fallback so customer is never blocked
+          window.location.href = checkoutUrl;
+        }
+      }
     }
 
-    return {
-      checkoutId,
-      checkoutUrl,
-    };
+      return {
+        checkoutId,
+        checkoutUrl,
+      };
+    } catch (err) {
+      if (pendingTab && !pendingTab.closed) {
+        try {
+          pendingTab.close();
+        } catch {
+          // ignore close restrictions
+        }
+      }
+      throw err;
+    }
   });
 }
