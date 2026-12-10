@@ -309,22 +309,26 @@ export default function ProductoPreviewPage() {
     (hasWixSale ? Math.max(0, (regularPrice - basePrice) * qty) : 0) +
     selectionVolumeDiscount;
 
-  // Build gallery: first image prefers the transparent PNG cutout, followed by all CSV angles
+  // Build gallery: first image prefers the transparent PNG cutout, followed by all CSV/Wix angles
   const galleryImages = useMemo(() => {
+    const isPngAsset = (src) => /\.png(?:$|[?#])/i.test(String(src || ''));
     const rawList =
       product.images && product.images.length > 0
         ? product.images
         : [product.primaryImage];
-    return rawList.map((url, idx) => ({
-      url: idx === 0 && product.hasPngCutout ? product.cutoutImage : url,
-      fallbackUrl: url,
-      isCutout: idx === 0 && product.hasPngCutout,
-      label:
-        idx === 0
-          ? 'Vista 3/4'
-          : `Vista ${String(idx + 1).padStart(2, '0')}`,
-      originalIdx: idx,
-    }));
+    return rawList.map((url, idx) => {
+      const resolvedUrl = idx === 0 && product.hasPngCutout ? product.cutoutImage : url;
+      return {
+        url: resolvedUrl,
+        fallbackUrl: url,
+        isCutout: (idx === 0 && product.hasPngCutout) || isPngAsset(resolvedUrl),
+        label:
+          idx === 0
+            ? 'Vista 3/4'
+            : `Vista ${String(idx + 1).padStart(2, '0')}`,
+        originalIdx: idx,
+      };
+    });
   }, [product]);
 
   const isContinuousThumbs = galleryImages.length >= 4;
@@ -576,7 +580,7 @@ export default function ProductoPreviewPage() {
                 onMouseMove={onMouseMove}
                 onMouseLeave={onMouseLeave}
                 style={{
-                  height: 495,
+                  height: 476,
                   borderRadius: 32,
                   background: '#FFFFFF',
                   border: '1px solid rgba(26, 31, 54, 0.07)',
@@ -584,7 +588,7 @@ export default function ProductoPreviewPage() {
                   display: 'flex',
                   flexDirection: 'column',
                   justifyContent: 'space-between',
-                  padding: '24px 28px',
+                  padding: '22px 26px',
                   position: 'relative',
                   overflow: 'hidden',
                 }}
@@ -725,6 +729,8 @@ export default function ProductoPreviewPage() {
                     flex: 1,
                     minHeight: 0,
                     width: '100%',
+                    padding: '16px 52px',
+                    boxSizing: 'border-box',
                     overflow: 'hidden',
                     display: 'flex',
                     alignItems: 'center',
@@ -763,9 +769,10 @@ export default function ProductoPreviewPage() {
                   <div
                     style={{
                       position: 'absolute',
-                      bottom: 8,
-                      width: '48%',
-                      height: 22,
+                      bottom: 12,
+                      width: 172,
+                      maxWidth: '44%',
+                      height: 18,
                       borderRadius: '50%',
                       background:
                         'radial-gradient(ellipse at center, rgba(26, 31, 54, 0.22) 0%, rgba(26, 31, 54, 0) 74%)',
@@ -774,37 +781,52 @@ export default function ProductoPreviewPage() {
                     }}
                   />
 
-                  <img
-                    key={`${product.id}-${selectedImageIdx}`}
-                    className="jasman-pdp-main-tire-img"
-                    src={activeSlide.url}
-                    alt={product.cleanTitle}
-                    onError={(e) => {
-                      if (e.currentTarget.src !== activeSlide.fallbackUrl) {
-                        e.currentTarget.src = activeSlide.fallbackUrl;
-                      } else {
-                        e.currentTarget.src = '/images/service-tires.png';
-                      }
-                    }}
+                  <div
+                    className="jasman-pdp-square-frame"
                     style={{
-                      maxWidth: '82%',
+                      width: 252,
+                      height: 252,
+                      maxWidth: '100%',
                       maxHeight: '100%',
-                      width: 'auto',
-                      height: 'auto',
-                      objectFit: 'contain',
-                      mixBlendMode: activeSlide.isCutout ? 'normal' : 'multiply',
-                      filter: activeSlide.isCutout
-                        ? 'drop-shadow(0 24px 32px rgba(26, 31, 54, 0.20)) contrast(1.04)'
-                        : 'contrast(1.05)',
-                      transform: tilt.active
-                        ? `perspective(1000px) rotateX(${tilt.rx * 0.7}deg) rotateY(${tilt.ry * 0.9}deg) scale(${activeSlide.isCutout ? 1.05 : 1.24})`
-                        : `perspective(1000px) rotateX(0deg) rotateY(0deg) scale(${activeSlide.isCutout ? 1 : 1.18})`,
-                      transition: tilt.active
-                        ? 'transform 0.14s ease-out'
-                        : 'transform 0.5s cubic-bezier(0.16, 1, 0.3, 1)',
-                      animation: 'heroFadeIn 0.35s cubic-bezier(0.16, 1, 0.3, 1)',
+                      aspectRatio: '1 / 1',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      position: 'relative',
                     }}
-                  />
+                  >
+                    <img
+                      key={`${product.id}-${selectedImageIdx}`}
+                      className="jasman-pdp-main-tire-img"
+                      src={activeSlide.url}
+                      alt={product.cleanTitle}
+                      onError={(e) => {
+                        if (e.currentTarget.src !== activeSlide.fallbackUrl) {
+                          e.currentTarget.src = activeSlide.fallbackUrl;
+                        } else {
+                          e.currentTarget.src = '/images/service-tires.png';
+                        }
+                      }}
+                      style={{
+                        width: '100%',
+                        height: '100%',
+                        maxWidth: '100%',
+                        maxHeight: '100%',
+                        objectFit: 'contain',
+                        mixBlendMode: activeSlide.isCutout ? 'normal' : 'multiply',
+                        filter: activeSlide.isCutout
+                          ? 'drop-shadow(0 18px 26px rgba(26, 31, 54, 0.18)) contrast(1.04)'
+                          : 'contrast(1.04)',
+                        transform: tilt.active
+                          ? `perspective(1000px) rotateX(${tilt.rx * 0.7}deg) rotateY(${tilt.ry * 0.9}deg) scale(1.04)`
+                          : 'perspective(1000px) rotateX(0deg) rotateY(0deg) scale(1)',
+                        transition: tilt.active
+                          ? 'transform 0.14s ease-out'
+                          : 'transform 0.5s cubic-bezier(0.16, 1, 0.3, 1)',
+                        animation: 'heroFadeIn 0.35s cubic-bezier(0.16, 1, 0.3, 1)',
+                      }}
+                    />
+                  </div>
 
                   {galleryImages.length > 1 && (
                     <button
@@ -1064,12 +1086,13 @@ export default function ProductoPreviewPage() {
                                 e.currentTarget.src = imgItem.fallbackUrl;
                               }}
                               style={{
-                                height: '100%',
-                                width: '100%',
-                                maxHeight: 54,
+                                width: 48,
+                                height: 48,
+                                maxHeight: 48,
+                                aspectRatio: '1 / 1',
                                 objectFit: 'contain',
                                 mixBlendMode: imgItem.isCutout ? 'normal' : 'multiply',
-                                transform: imgItem.isCutout ? 'scale(1.06)' : 'scale(1.52)',
+                                transform: isActive ? 'scale(1.04)' : 'scale(1)',
                                 opacity: isActive ? 1 : 0.82,
                                 transition: 'transform 0.2s ease, opacity 0.2s ease',
                               }}
@@ -2296,6 +2319,9 @@ export default function ProductoPreviewPage() {
           >
             {relatedProducts.map((rel) => {
               const relBrandLogo = BRAND_META[rel.brand]?.logo;
+              const relImg = rel.cutoutImage || rel.primaryImage;
+              const relIsPng =
+                rel.hasPngCutout || /\.png(?:$|[?#])/i.test(String(relImg || ''));
               return (
                 <div
                   key={rel.id}
@@ -2344,13 +2370,16 @@ export default function ProductoPreviewPage() {
                         </span>
                       )}
                       <img
-                        src={rel.cutoutImage || rel.primaryImage}
+                        src={relImg}
                         alt={rel.cleanTitle}
                         style={{
-                          width: '82%',
-                          height: '82%',
+                          width: 148,
+                          height: 148,
+                          maxWidth: '78%',
+                          maxHeight: '78%',
+                          aspectRatio: '1 / 1',
                           objectFit: 'contain',
-                          mixBlendMode: rel.hasPngCutout ? 'normal' : 'multiply',
+                          mixBlendMode: relIsPng ? 'normal' : 'multiply',
                         }}
                       />
                     </div>
@@ -2724,6 +2753,13 @@ export default function ProductoPreviewPage() {
             order: 4 !important;
             margin-bottom: 0 !important;
           }
+          .jasman-pdp-gallery-stage {
+            height: 420px !important;
+          }
+          .jasman-pdp-square-frame {
+            width: 224px !important;
+            height: 224px !important;
+          }
           .bruce-related-tires-grid {
             grid-template-columns: minmax(0, 1fr) !important;
           }
@@ -2733,13 +2769,20 @@ export default function ProductoPreviewPage() {
             padding: 102px 14px 156px !important;
           }
           .jasman-pdp-gallery-stage {
-            height: 320px !important;
+            height: 344px !important;
             padding: 16px 16px 18px !important;
             border-radius: 26px !important;
           }
+          .jasman-pdp-stage-body {
+            padding: 10px 44px !important;
+          }
+          .jasman-pdp-square-frame {
+            width: 176px !important;
+            height: 176px !important;
+          }
           .jasman-pdp-main-tire-img {
-            max-height: 205px !important;
-            max-width: 82% !important;
+            max-height: 100% !important;
+            max-width: 100% !important;
           }
           .jasman-pdp-brand-card {
             padding: 12px 14px !important;
