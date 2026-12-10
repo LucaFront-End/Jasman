@@ -857,6 +857,7 @@ export async function redirectToJasmanWixCheckout({
             id: resolvedProduct.id,
             wixId: resolvedProduct.wixId || null,
             catalogItemId: resolvedProduct.wixId || null,
+            brand: resolvedProduct.brand || '',
             sku: resolvedProduct.reference || '',
             name:
               resolvedProduct.cleanTitle ||

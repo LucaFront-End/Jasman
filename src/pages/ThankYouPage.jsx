@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { C, F } from '../hooks/useAnimations';
 import {
+  BRAND_META,
   findCatalogProductById,
   formatMXN,
   useWixCatalogProducts,
@@ -49,6 +50,46 @@ function resolveLineItemImage(item) {
     return catalogMatch.cutoutImage || catalogMatch.primaryImage || '/images/service-tires.png';
   }
   return '/images/service-tires.png';
+}
+
+function inferBrandFromText(rawText = '') {
+  const upper = String(rawText || '').trim().toUpperCase();
+  if (!upper) return '';
+  if (upper.includes('LAUFENN')) return 'Laufenn';
+  if (upper.includes('BFGOODRICH') || upper.includes('BF GOODRICH')) return 'BFGoodrich';
+  if (upper.includes('BRIDGESTONE')) return 'Bridgestone';
+  if (upper.includes('FIRESTONE')) return 'Firestone';
+  if (upper.includes('CONTINENTAL')) return 'Continental';
+  if (upper.includes('GENERAL')) return 'General Tire';
+  if (upper.includes('MICHELIN')) return 'Michelin';
+  if (upper.includes('GOODYEAR')) return 'Goodyear';
+  if (upper.includes('PIRELLI')) return 'Pirelli';
+  if (upper.includes('EUZKADI')) return 'Euzkadi';
+  if (upper.includes('HANKOOK')) return 'Hankook';
+  if (upper.includes('BARUM')) return 'Barum';
+  if (upper.includes('KELLY')) return 'Kelly';
+  return '';
+}
+
+function resolveLineItemBrand(item) {
+  const catalogMatch =
+    findCatalogProductById(item?.catalogItemId) ||
+    findCatalogProductById(item?.wixId) ||
+    findCatalogProductById(item?.sku) ||
+    findCatalogProductById(item?.id);
+
+  const rawCandidate =
+    catalogMatch?.brand ||
+    item?.brand ||
+    inferBrandFromText(item?.name);
+
+  if (!rawCandidate) return null;
+  const normalized = inferBrandFromText(rawCandidate) || String(rawCandidate).trim();
+  const meta = BRAND_META[normalized] || null;
+  return {
+    name: meta?.name || normalized,
+    logo: meta?.logo || null,
+  };
 }
 
 export default function ThankYouPage() {
@@ -731,6 +772,7 @@ export default function ThankYouPage() {
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
                     {(orderDetails?.items || []).map((item, idx) => {
                       const resolvedImg = resolveLineItemImage(item);
+                      const resolvedBrand = resolveLineItemBrand(item);
                       return (
                         <div
                           key={item.id || idx}
@@ -791,6 +833,42 @@ export default function ThankYouPage() {
                           </div>
 
                           <div style={{ minWidth: 0 }}>
+                            {resolvedBrand && (
+                              <div
+                                style={{
+                                  display: 'flex',
+                                  alignItems: 'center',
+                                  marginBottom: 4,
+                                }}
+                              >
+                                {resolvedBrand.logo ? (
+                                  <img
+                                    src={resolvedBrand.logo}
+                                    alt={resolvedBrand.name}
+                                    style={{
+                                      height: 16,
+                                      maxWidth: 92,
+                                      width: 'auto',
+                                      objectFit: 'contain',
+                                      display: 'block',
+                                    }}
+                                  />
+                                ) : (
+                                  <span
+                                    style={{
+                                      fontFamily: F.heading,
+                                      fontSize: 10,
+                                      fontWeight: 800,
+                                      color: C.red,
+                                      textTransform: 'uppercase',
+                                      letterSpacing: '0.14em',
+                                    }}
+                                  >
+                                    {resolvedBrand.name}
+                                  </span>
+                                )}
+                              </div>
+                            )}
                             <div
                               style={{
                                 fontFamily: F.heading,
