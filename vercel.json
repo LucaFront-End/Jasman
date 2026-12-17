@@ -13,11 +13,13 @@
     { "source": "/sitemap-tienda-categorias.xml", "destination": "/api/sitemap?type=tienda-categorias" },
     { "source": "/sitemap-productos.xml", "destination": "/api/sitemap?type=productos" },
     { "source": "/api/(.*)", "destination": "/api/$1" },
-    { "source": "/promociones", "destination": "/api/promo-page" },
-    { "source": "/promociones/:slug", "destination": "/api/promo-page?slug=:slug" },
-    { "source": "/promocion/:slug", "destination": "/api/promo-page?slug=:slug" },
-    { "source": "/(promocion-[^/]+)", "destination": "/api/promo-page?slug=$1" },
-    { "source": "/(alineacion-y-balanceo[^/]*)", "destination": "/api/promo-page?slug=$1" },
-    { "source": "/((?!api/).*)", "destination": "/index.html" }
+    { "source": "/llantas/catalogo", "destination": "/api/promo-page?__path=/llantas/catalogo" },
+    { "source": "/landing-tienda-preview/catalogo", "destination": "/api/promo-page?__path=/landing-tienda-preview/catalogo" },
+    { "source": "/promociones", "destination": "/api/promo-page?__path=/promociones" },
+    { "source": "/promociones/:slug", "destination": "/api/promo-page?__path=/promociones/:slug&slug=:slug" },
+    { "source": "/promocion/:slug", "destination": "/api/promo-page?__path=/promocion/:slug&slug=:slug" },
+    { "source": "/(promocion-[^/]+)", "destination": "/api/promo-page?__path=/$1&slug=$1" },
+    { "source": "/(alineacion-y-balanceo[^/]*)", "destination": "/api/promo-page?__path=/$1&slug=$1" },
+    { "source": "/((?!api/).*)", "destination": "/api/promo-page?__path=/$1" }
   ]
 }

@@ -10,6 +10,7 @@ import {
   findCatalogProductById,
 } from '../data/productosMasterData';
 import { useTiendaState, getVolumeDiscountTier } from '../hooks/useTiendaState';
+import { buildProductSeoMeta } from '../data/seoMetadata';
 import { trackViewItem } from '../services/dataLayerService';
 import { useAppleTilt } from '../hooks/useAppleScrollPhysics';
 import TiendaNavbar from '../components/tienda/TiendaNavbar';
@@ -169,14 +170,18 @@ export default function ProductoPreviewPage() {
     }
 
     const prevTitle = document.title;
-    const nextTitle = `${activeTarget.cleanTitle} | Jasman Tires la Tienda de llantas #1 en México.`;
-    const nextDescription =
-      activeTarget.excerpt ||
-      `${activeTarget.cleanTitle} disponible en Jasman Tires la Tienda de llantas #1 en México. Envío a domicilio e instalación en sucursal.`;
-    document.title = nextTitle;
+    const productSeo = buildProductSeoMeta({
+      sku: activeTarget.reference,
+      cleanTitle: activeTarget.cleanTitle,
+      excerpt: activeTarget.excerpt,
+      slug: canonicalSlug,
+      image: activeTarget.cutoutImage || activeTarget.primaryImage,
+    });
+    const isPreviewProductRoute = location.pathname.startsWith('/landing-tienda-preview');
+    document.title = productSeo.title;
 
-    const canonicalUrl = `https://www.jasman.com.mx${canonicalPath}`;
     const upsertMeta = (selector, createFn, content) => {
+      if (!content) return;
       let el = document.head.querySelector(selector);
       if (!el) {
         el = createFn();
@@ -186,13 +191,22 @@ export default function ProductoPreviewPage() {
     };
 
     upsertMeta(
+      'meta[name="robots"]',
+      () => {
+        const meta = document.createElement('meta');
+        meta.setAttribute('name', 'robots');
+        return meta;
+      },
+      isPreviewProductRoute ? 'noindex, follow' : 'index, follow'
+    );
+    upsertMeta(
       'meta[name="description"]',
       () => {
         const meta = document.createElement('meta');
         meta.setAttribute('name', 'description');
         return meta;
       },
-      nextDescription
+      productSeo.description
     );
     upsertMeta(
       'link[rel="canonical"]',
@@ -201,7 +215,7 @@ export default function ProductoPreviewPage() {
         link.setAttribute('rel', 'canonical');
         return link;
       },
-      canonicalUrl
+      productSeo.canonicalUrl
     );
     upsertMeta(
       'meta[property="og:url"]',
@@ -210,7 +224,7 @@ export default function ProductoPreviewPage() {
         meta.setAttribute('property', 'og:url');
         return meta;
       },
-      canonicalUrl
+      productSeo.canonicalUrl
     );
     upsertMeta(
       'meta[property="og:title"]',
@@ -219,7 +233,7 @@ export default function ProductoPreviewPage() {
         meta.setAttribute('property', 'og:title');
         return meta;
       },
-      nextTitle
+      productSeo.title
     );
     upsertMeta(
       'meta[property="og:description"]',
@@ -228,7 +242,43 @@ export default function ProductoPreviewPage() {
         meta.setAttribute('property', 'og:description');
         return meta;
       },
-      nextDescription
+      productSeo.description
+    );
+    upsertMeta(
+      'meta[property="og:image"]',
+      () => {
+        const meta = document.createElement('meta');
+        meta.setAttribute('property', 'og:image');
+        return meta;
+      },
+      productSeo.ogImage
+    );
+    upsertMeta(
+      'meta[name="twitter:title"]',
+      () => {
+        const meta = document.createElement('meta');
+        meta.setAttribute('name', 'twitter:title');
+        return meta;
+      },
+      productSeo.title
+    );
+    upsertMeta(
+      'meta[name="twitter:description"]',
+      () => {
+        const meta = document.createElement('meta');
+        meta.setAttribute('name', 'twitter:description');
+        return meta;
+      },
+      productSeo.description
+    );
+    upsertMeta(
+      'meta[name="twitter:image"]',
+      () => {
+        const meta = document.createElement('meta');
+        meta.setAttribute('name', 'twitter:image');
+        return meta;
+      },
+      productSeo.ogImage
     );
 
     return () => {

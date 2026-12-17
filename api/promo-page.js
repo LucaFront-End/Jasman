@@ -1,20 +1,31 @@
 /**
- * Server-Side Promo HTML Preloader & Dynamic SEO Head Injector (Jasman Automotriz)
+ * Server-Side Dynamic SEO Head Injector, Preloader & 404 Handler (Jasman Automotriz)
  *
- * Serves promotional landing URLs (/promociones/:slug, /promocion/:slug, /promocion-*, /alineacion-y-balanceo*)
- * with real Wix CMS `Landingdepromociones` metadata (<title>, <meta name="description">, Open Graph, canonical,
- * fechaDeInicio/fechaFinal availability, and `window.__INITIAL_PROMO__`) injected directly into index.html
- * so crawlers and browsers receive the exact SEO tags and zero Alignment-$750 preload flash.
+ * Handles:
+ *  - Query-parameterized Store Catalog routes (/llantas/catalogo?brand=..., ?carModel=..., ?vehicle=..., ?measure=...)
+ *  - Live promotional landings (/promociones/:slug, /promocion/:slug, /promocion-*, /alineacion-y-balanceo*)
+ *    with Wix CMS `Landingdepromociones` metadata + `window.__INITIAL_PROMO__`
+ *  - Post-build fallback for newly created Wix Products (/llantas/producto/:slug),
+ *    Policies (/politicas/:slug), Branches, and Vacancies
+ *  - True HTTP 404 + `noindex, nofollow` for unknown URLs (eliminating Soft-404s)
  */
 
 import process from 'node:process';
 import { createClient, OAuthStrategy } from '@wix/sdk';
 import { items } from '@wix/data';
+import {
+  CANONICAL_ORIGIN,
+  DEFAULT_OG_IMAGE,
+  DEFAULT_STORE_OG_IMAGE,
+  buildProductSeoMeta,
+  resolveSeoForLocation,
+} from '../src/data/seoMetadata.js';
+import { buildProductJsonLd, injectSeoIntoHtml } from '../src/data/seoHtmlInjector.js';
 
 const WIX_API_BASE = 'https://www.wixapis.com';
 const WIX_CLIENT_ID = '5aabc542-16cf-44de-bedf-d8eb7ad08c46';
 const DEFAULT_WIX_SITE_ID = '7fd3b8ea-a3f3-4b51-9b48-4ec1f53d2cc9';
-const DEFAULT_ORIGIN = 'https://www.jasman.com.mx';
+const DEFAULT_ORIGIN = CANONICAL_ORIGIN;
 
 const ALIGNMENT_ROUTE_SLUGS = new Set([
   'alineacion-y-balanceo',
@@ -23,12 +34,22 @@ const ALIGNMENT_ROUTE_SLUGS = new Set([
   'promocion-alineacion-y-balanceo',
 ]);
 
-function escapeHtml(str = '') {
-  return String(str || '')
-    .replace(/&/g, '&amp;')
-    .replace(/"/g, '&quot;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;');
+const PAID_ADS_ALIGNMENT_ALIASES = new Set([
+  'alineacion-y-balanceo-promo',
+  'alineacion-y-balanceo-ads',
+  'promocion-alineacion-y-balanceo',
+]);
+
+let cachedTemplateHtml = '';
+let cachedProducts = { items: null, expiresAt: 0 };
+
+function slugifySegment(text = '') {
+  return String(text || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
 }
 
 function normalizePromoSlug(raw = '') {
@@ -51,6 +72,7 @@ function normalizePromoSlug(raw = '') {
 
 function formatWixImageUrl(wixUri, fallbackUrl = '/images/promo-landing-banner.jpg') {
   if (!wixUri || typeof wixUri !== 'string') return fallbackUrl;
+  if (wixUri.includes('missing-media')) return fallbackUrl;
   if (wixUri.startsWith('http://') || wixUri.startsWith('https://') || wixUri.startsWith('/')) {
     return wixUri;
   }
@@ -113,6 +135,17 @@ function resolveRequestOrigin(req) {
   return `${proto}://${host}`;
 }
 
+async function getHtmlTemplate(origin) {
+  if (cachedTemplateHtml) return cachedTemplateHtml;
+  const html = await fetch(`${origin}/index.html`, {
+    headers: { Accept: 'text/html' },
+  })
+    .then((r) => (r.ok ? r.text() : ''))
+    .catch(() => '');
+  if (html) cachedTemplateHtml = html;
+  return html;
+}
+
 async function fetchPromotionsFromWix() {
   const apiKey = (process.env.WIX_API_KEY || process.env.VITE_WIX_API_KEY || '').trim();
   const siteId = (
@@ -164,6 +197,48 @@ async function fetchPromotionsFromWix() {
   } catch {
     return [];
   }
+}
+
+async function fetchWixCollectionSimple(collectionId, limit = 100, paginate = false) {
+  try {
+    const client = createClient({
+      modules: { items },
+      auth: OAuthStrategy({ clientId: WIX_CLIENT_ID }),
+    });
+    const allItems = [];
+    let res = await client.items.query(collectionId).limit(limit).find();
+    if (res?.items?.length) allItems.push(...res.items);
+    let safety = 0;
+    while (paginate && typeof res?.hasNext === 'function' && res.hasNext() && safety < 15) {
+      safety += 1;
+      res = await res.next();
+      if (res?.items?.length) allItems.push(...res.items);
+      else break;
+    }
+    return allItems;
+  } catch {
+    return [];
+  }
+}
+
+async function getWixProductsCached() {
+  if (cachedProducts.items && Date.now() < cachedProducts.expiresAt) {
+    return cachedProducts.items;
+  }
+  const all = await fetchWixCollectionSimple('Stores/Products', 100, true);
+  if (all.length > 0) {
+    cachedProducts = { items: all, expiresAt: Date.now() + 60 * 1000 };
+  }
+  return all;
+}
+
+function buildProductSlug(skuOrId, cleanTitle) {
+  const skuSlug = slugifySegment(skuOrId);
+  const titleSlug = slugifySegment(cleanTitle);
+  if (skuSlug && titleSlug) {
+    return titleSlug.startsWith(`${skuSlug}-`) ? titleSlug : `${skuSlug}-${titleSlug}`;
+  }
+  return skuSlug || titleSlug || String(skuOrId || '');
 }
 
 function humanizePromoSlug(rawSlug = '') {
@@ -292,58 +367,258 @@ function resolvePromoForRequest(itemsList, cleanSlug) {
   return null;
 }
 
+function sendNotFoundHtml(res, templateHtml, { title, description, isStore = false, extraHeadScript = '' }) {
+  const html = injectSeoIntoHtml(templateHtml, {
+    title: title || 'Página no encontrada | JASMAN Automotriz',
+    description:
+      description ||
+      'La página solicitada no existe o ya no está disponible en JASMAN Automotriz.',
+    canonicalUrl: '',
+    ogImage: isStore ? DEFAULT_STORE_OG_IMAGE : DEFAULT_OG_IMAGE,
+    robots: 'noindex, nofollow',
+    extraHeadScript,
+  });
+  res.setHeader('Content-Type', 'text/html; charset=utf-8');
+  res.setHeader('Cache-Control', 'public, s-maxage=30, stale-while-revalidate=60');
+  return res.status(404).send(html);
+}
+
 export default async function handler(req, res) {
   const origin = resolveRequestOrigin(req);
-  const rawUrlPath = String(req.url || '/promociones').split('?')[0] || '/promociones';
-  const rawSlug = String(req.query?.slug || rawUrlPath || '').trim();
-  const cleanSlug = normalizePromoSlug(rawSlug);
+  const host = String(req.headers?.['x-forwarded-host'] || req.headers?.host || '').split(',')[0].trim();
+  const rawReqUrl = String(req.url || '/');
+  const qMarkIdx = rawReqUrl.indexOf('?');
+  const urlPathname = (qMarkIdx >= 0 ? rawReqUrl.slice(0, qMarkIdx) : rawReqUrl) || '/';
+  const rawSearch = qMarkIdx >= 0 ? rawReqUrl.slice(qMarkIdx) : '';
+  const queryPathRaw = Array.isArray(req.query?.__path)
+    ? req.query.__path[0]
+    : req.query?.__path;
+  const headerUriPath = String(req.headers?.['x-forwarded-uri'] || '').split('?')[0];
+  const resolvedRawPathname =
+    queryPathRaw
+      ? `/${String(queryPathRaw).replace(/^\/+/, '')}`
+      : urlPathname && urlPathname !== '/api/promo-page'
+        ? urlPathname
+        : headerUriPath || '/';
+  const cleanPathname =
+    resolvedRawPathname !== '/' ? resolvedRawPathname.replace(/\/+$/, '') : '/';
+  const lowerPathname = cleanPathname.toLowerCase();
 
-  const [htmlResult, itemsList] = await Promise.all([
-    fetch(`${origin}/index.html`, {
-      headers: { Accept: 'text/html' },
-    })
-      .then((r) => (r.ok ? r.text() : ''))
-      .catch(() => ''),
-    fetchPromotionsFromWix(),
-  ]);
-
-  if (!htmlResult) {
+  const templateHtml = await getHtmlTemplate(origin);
+  if (!templateHtml) {
     res.setHeader('Location', '/index.html');
     return res.status(302).end();
   }
 
-  const promo = resolvePromoForRequest(itemsList, cleanSlug);
-  let html = htmlResult;
+  // 1. Exact static/catalog SEO match via shared resolver (covers /llantas/catalogo?brand=..., etc.)
+  const resolvedSeo = resolveSeoForLocation({
+    pathname: cleanPathname,
+    search: rawSearch,
+    hostname: host,
+  });
+  if (resolvedSeo) {
+    const html = injectSeoIntoHtml(templateHtml, resolvedSeo);
+    res.setHeader('Content-Type', 'text/html; charset=utf-8');
+    res.setHeader('Cache-Control', 'public, s-maxage=3600, stale-while-revalidate=86400');
+    return res.status(200).send(html);
+  }
 
+  // 2. Dynamic Product fallback (/llantas/producto/:param or /landing-tienda-preview/producto/:param)
+  if (
+    lowerPathname.startsWith('/llantas/producto/') ||
+    lowerPathname.startsWith('/landing-tienda-preview/producto/')
+  ) {
+    const isPreview = lowerPathname.startsWith('/landing-tienda-preview/');
+    const rawParam = cleanPathname.split('/producto/')[1] || '';
+    let decodedParam = rawParam;
+    try {
+      decodedParam = decodeURIComponent(rawParam);
+    } catch {
+      // keep raw
+    }
+    const targetLower = decodedParam.toLowerCase();
+    const leadingToken = targetLower.split('-')[0] || '';
+
+    const products = await getWixProductsCached();
+    const match = products.find((p) => {
+      if (!p || !p._id || !p.name || p.visible === false) return false;
+      const cleanTitle = String(p.name || '')
+        .replace(/^copia de\s+/i, '')
+        .replace(/^Paquete de 2 Llantas\s+/i, 'Llanta ')
+        .trim();
+      const sku = String(p.sku || p._id || '').trim();
+      const canonSlug = buildProductSlug(sku, cleanTitle);
+      return (
+        canonSlug === targetLower ||
+        sku.toLowerCase() === targetLower ||
+        String(p._id).toLowerCase() === targetLower ||
+        (leadingToken && slugifySegment(sku) === leadingToken)
+      );
+    });
+
+    if (!match) {
+      return sendNotFoundHtml(res, templateHtml, {
+        title: 'Producto no encontrado | JASMAN TIRES',
+        description: 'La llanta solicitada ya no se encuentra disponible en nuestro catálogo.',
+        isStore: true,
+      });
+    }
+
+    const cleanTitle = String(match.name || '')
+      .replace(/^copia de\s+/i, '')
+      .replace(/^Paquete de 2 Llantas\s+/i, 'Llanta ')
+      .trim();
+    const sku = String(match.sku || match._id || '').trim();
+    const canonSlug = buildProductSlug(sku, cleanTitle);
+    const meta = buildProductSeoMeta({
+      sku,
+      cleanTitle,
+      slug: canonSlug,
+      image: formatWixImageUrl(match.mainMedia, DEFAULT_STORE_OG_IMAGE),
+    });
+    const price = Number(
+      match.discountedPrice && match.discountedPrice > 0 ? match.discountedPrice : match.price || 0
+    );
+
+    const html = injectSeoIntoHtml(templateHtml, {
+      ...meta,
+      robots: isPreview ? 'noindex, follow' : 'index, follow',
+      jsonLd: buildProductJsonLd({
+        name: cleanTitle,
+        sku,
+        brand: match.brand || '',
+        description: meta.description,
+        canonicalUrl: meta.canonicalUrl,
+        image: meta.ogImage,
+        price,
+        inStock: match.inStock !== false,
+      }),
+    });
+    res.setHeader('Content-Type', 'text/html; charset=utf-8');
+    res.setHeader('Cache-Control', 'public, s-maxage=300, stale-while-revalidate=3600');
+    return res.status(200).send(html);
+  }
+
+  // 3. Dynamic Policy fallback (/politicas/:slug, /legal/:slug)
+  if (lowerPathname.startsWith('/politicas/') || lowerPathname.startsWith('/legal/')) {
+    const reqSlug = slugifySegment(cleanPathname.split('/').pop() || '');
+    const cmsPolicies = await fetchWixCollectionSimple('politicas', 50, false);
+    const hit = cmsPolicies
+      .map((row) => (row?.data && typeof row.data === 'object' ? row.data : row))
+      .find(
+        (d) =>
+          d &&
+          d.activo !== false &&
+          d.visible !== false &&
+          slugifySegment(d.slug || d.title || '') === reqSlug
+      );
+
+    if (!hit) {
+      return sendNotFoundHtml(res, templateHtml, {
+        title: 'Política no encontrada | JASMAN Automotriz',
+        description: 'El documento legal solicitado no existe en JASMAN Automotriz.',
+      });
+    }
+
+    const html = injectSeoIntoHtml(templateHtml, {
+      title: `${String(hit.metaTitle || hit.title || reqSlug).trim()} | JASMAN Automotriz`,
+      description:
+        String(hit.subtitulo || '').trim() ||
+        `Consulta ${hit.title || reqSlug} oficial de JASMAN Automotriz en México.`,
+      canonicalUrl: `${DEFAULT_ORIGIN}/politicas/${reqSlug}`,
+      ogImage: DEFAULT_OG_IMAGE,
+      robots: 'index, follow',
+    });
+    res.setHeader('Content-Type', 'text/html; charset=utf-8');
+    res.setHeader('Cache-Control', 'public, s-maxage=300, stale-while-revalidate=3600');
+    return res.status(200).send(html);
+  }
+
+  // 4. Dynamic Job Vacancy fallback (/bolsa-de-trabajo/:id)
+  if (lowerPathname.startsWith('/bolsa-de-trabajo/')) {
+    const vacSlug = slugifySegment(cleanPathname.replace(/^\/bolsa-de-trabajo\//i, ''));
+    const cmsVacancies = await fetchWixCollectionSimple('Vacantes', 50, false);
+    const hit = cmsVacancies
+      .map((row) => (row?.data && typeof row.data === 'object' ? row.data : row))
+      .find(
+        (v) =>
+          v &&
+          (slugifySegment(v.slug || v.id || '') === vacSlug ||
+            String(v._id || '').toLowerCase() === vacSlug)
+      );
+
+    if (!hit) {
+      return sendNotFoundHtml(res, templateHtml, {
+        title: 'Vacante no encontrada | Bolsa de Trabajo JASMAN',
+        description: 'La vacante solicitada ya no se encuentra disponible.',
+      });
+    }
+
+    const title = hit.title || hit.puesto || 'Vacante Automotriz';
+    const city = hit.city || hit.ciudad || 'México';
+    const html = injectSeoIntoHtml(templateHtml, {
+      title: `Vacante ${title} en ${city} | Bolsa de Trabajo JASMAN`,
+      description: `${hit.description || hit.descripcion || ''} Postúlate en JASMAN Automotriz.`.trim(),
+      canonicalUrl: `${DEFAULT_ORIGIN}/bolsa-de-trabajo/${vacSlug}`,
+      ogImage: DEFAULT_OG_IMAGE,
+      robots: 'index, follow',
+    });
+    res.setHeader('Content-Type', 'text/html; charset=utf-8');
+    res.setHeader('Cache-Control', 'public, s-maxage=300, stale-while-revalidate=3600');
+    return res.status(200).send(html);
+  }
+
+  // 5. Known structured prefixes with invalid/unknown params -> 404 (not promotional catch-all)
+  const segments = cleanPathname.split('/').filter(Boolean);
+  const isPromoExplicitPrefix =
+    lowerPathname === '/promociones' ||
+    lowerPathname.startsWith('/promociones/') ||
+    lowerPathname.startsWith('/promocion/') ||
+    lowerPathname.startsWith('/llantas/');
+
+  if (segments.length > 1 && !isPromoExplicitPrefix) {
+    return sendNotFoundHtml(res, templateHtml, {});
+  }
+
+  // 6. Promotional landing routes (/promociones, /promociones/:slug, /llantas/:slug, or root /:slug)
+  const rawSlug = String(req.query?.slug || cleanPathname || '').trim();
+  const cleanSlug = normalizePromoSlug(rawSlug);
+  const itemsList = await fetchPromotionsFromWix();
+  const promo = resolvePromoForRequest(itemsList, cleanSlug);
+
+  if (promo?.notFound) {
+    const safeJson = JSON.stringify(promo).replace(/</g, '\\u003c');
+    return sendNotFoundHtml(res, templateHtml, {
+      title: 'Página no encontrada | JASMAN Automotriz',
+      description:
+        'La página o promoción solicitada ya no está disponible por el momento en JASMAN Automotriz.',
+      extraHeadScript: `<script>window.__INITIAL_PROMO__=${safeJson};</script>`,
+    });
+  }
+
+  let html = templateHtml;
   if (promo) {
     const cleanPath =
-      rawUrlPath && rawUrlPath !== '/api/promo-page'
-        ? rawUrlPath
+      cleanPathname && cleanPathname !== '/api/promo-page'
+        ? cleanPathname
         : `/${promo.slug || 'promociones'}`;
-    const canonicalUrl = `${DEFAULT_ORIGIN}${cleanPath}`;
+    const isPaidAdsAlias = PAID_ADS_ALIGNMENT_ALIASES.has(cleanSlug);
+    const canonicalUrl = isPaidAdsAlias
+      ? `${DEFAULT_ORIGIN}/alineacion-y-balanceo`
+      : `${DEFAULT_ORIGIN}${cleanPath}`;
     const ogImage = promo.bannerImage.startsWith('http')
       ? promo.bannerImage
       : `${DEFAULT_ORIGIN}${promo.bannerImage.startsWith('/') ? '' : '/'}${promo.bannerImage}`;
-
-    html = html
-      .replace(/<title>[\s\S]*?<\/title>/i, `<title>${escapeHtml(promo.seoTitle)}</title>`)
-      .replace(
-        /<meta\s+name=["']description["'][^>]*>/i,
-        `<meta name="description" content="${escapeHtml(promo.seoDescription)}" />`
-      );
-
     const safeJson = JSON.stringify(promo).replace(/</g, '\\u003c');
-    const extraHeadTags = [
-      `<link rel="canonical" href="${escapeHtml(canonicalUrl)}" />`,
-      `<meta property="og:type" content="website" />`,
-      `<meta property="og:title" content="${escapeHtml(promo.seoTitle)}" />`,
-      `<meta property="og:description" content="${escapeHtml(promo.seoDescription)}" />`,
-      `<meta property="og:image" content="${escapeHtml(ogImage)}" />`,
-      `<meta property="og:url" content="${escapeHtml(canonicalUrl)}" />`,
-      `<script>window.__INITIAL_PROMO__=${safeJson};</script>`,
-    ].join('\n    ');
 
-    html = html.replace('</head>', `    ${extraHeadTags}\n  </head>`);
+    html = injectSeoIntoHtml(templateHtml, {
+      title: promo.seoTitle,
+      description: promo.seoDescription,
+      canonicalUrl,
+      ogImage,
+      robots: isPaidAdsAlias ? 'noindex, follow' : 'index, follow',
+      extraHeadScript: `<script>window.__INITIAL_PROMO__=${safeJson};</script>`,
+    });
   }
 
   res.setHeader('Content-Type', 'text/html; charset=utf-8');

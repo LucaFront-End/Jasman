@@ -21,6 +21,47 @@ export default function VacanteDetailPage() {
 
   const vacancy = wixVacantes.find(v => v.id === id) || localVacantes.find(v => v.id === id);
 
+  useEffect(() => {
+    if (!vacancy || typeof document === 'undefined') return undefined;
+    const prevTitle = document.title;
+    const title = `Vacante ${vacancy.title} en ${vacancy.city} | Bolsa de Trabajo JASMAN`;
+    const desc = `${vacancy.description} Postúlate a la vacante de ${vacancy.title} (${vacancy.city}) en JASMAN Automotriz.`;
+    const canonical = `https://www.jasman.com.mx/bolsa-de-trabajo/${vacancy.id}`;
+
+    document.title = title;
+    const upsert = (selector, createEl, attr, val) => {
+      let el = document.head.querySelector(selector);
+      if (!el) {
+        el = createEl();
+        document.head.appendChild(el);
+      }
+      el.setAttribute(attr, val);
+    };
+    upsert(
+      'meta[name="description"]',
+      () => {
+        const m = document.createElement('meta');
+        m.setAttribute('name', 'description');
+        return m;
+      },
+      'content',
+      desc
+    );
+    upsert(
+      'link[rel="canonical"]',
+      () => {
+        const l = document.createElement('link');
+        l.setAttribute('rel', 'canonical');
+        return l;
+      },
+      'href',
+      canonical
+    );
+    return () => {
+      document.title = prevTitle;
+    };
+  }, [vacancy]);
+
   if (!vacancy) {
     return (
       <>
@@ -163,14 +204,14 @@ export default function VacanteDetailPage() {
                   <div style={{ fontSize: 13, color: 'rgba(255,255,255,0.4)' }}>Adjuntar CV (PDF)</div>
                   <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.25)', marginTop: 4 }}>Máx. 5MB</div>
                 </div>
-                <button type="submit" className="glow-btn" style={{
+                <button type="submit" disabled={submitting} className="glow-btn" style={{
                   padding: '16px 24px', borderRadius: 14, border: 'none',
                   background: `linear-gradient(135deg, ${C.red}, ${C.redLight})`,
                   color: C.white, fontFamily: F.heading, fontWeight: 700, fontSize: 15,
-                  cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8,
+                  cursor: submitting ? 'wait' : 'pointer', opacity: submitting ? 0.7 : 1, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8,
                   boxShadow: '0 8px 32px rgba(196,30,36,0.35)',
                 }}>
-                  <Send size={16} /> Enviar Postulación
+                  <Send size={16} /> {submitting ? 'Enviando...' : 'Enviar Postulación'}
                 </button>
               </form>
             )}

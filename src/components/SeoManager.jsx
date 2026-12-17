@@ -21,6 +21,19 @@ export default function SeoManager() {
     const seo = resolveSeoForLocation({ pathname, search, hostname });
     if (!seo) return;
 
+    if (seo.robots) {
+      upsertHeadTag(
+        'meta[name="robots"]',
+        () => {
+          const m = document.createElement('meta');
+          m.setAttribute('name', 'robots');
+          return m;
+        },
+        'content',
+        seo.robots
+      );
+    }
+
     if (seo.title) {
       document.title = seo.title;
       upsertHeadTag(
@@ -28,6 +41,16 @@ export default function SeoManager() {
         () => {
           const m = document.createElement('meta');
           m.setAttribute('property', 'og:title');
+          return m;
+        },
+        'content',
+        seo.title
+      );
+      upsertHeadTag(
+        'meta[name="twitter:title"]',
+        () => {
+          const m = document.createElement('meta');
+          m.setAttribute('name', 'twitter:title');
           return m;
         },
         'content',
@@ -55,6 +78,39 @@ export default function SeoManager() {
         },
         'content',
         seo.description
+      );
+      upsertHeadTag(
+        'meta[name="twitter:description"]',
+        () => {
+          const m = document.createElement('meta');
+          m.setAttribute('name', 'twitter:description');
+          return m;
+        },
+        'content',
+        seo.description
+      );
+    }
+
+    if (seo.ogImage) {
+      upsertHeadTag(
+        'meta[property="og:image"]',
+        () => {
+          const m = document.createElement('meta');
+          m.setAttribute('property', 'og:image');
+          return m;
+        },
+        'content',
+        seo.ogImage
+      );
+      upsertHeadTag(
+        'meta[name="twitter:image"]',
+        () => {
+          const m = document.createElement('meta');
+          m.setAttribute('name', 'twitter:image');
+          return m;
+        },
+        'content',
+        seo.ogImage
       );
     }
 

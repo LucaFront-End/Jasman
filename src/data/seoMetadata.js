@@ -1,7 +1,11 @@
 import { servicios, paquetes } from './serviciosData.js';
 import { sucursales } from './sucursalesData.js';
+import { vacantes } from './vacantesData.js';
+import { LEGAL_POLICIES_CONFIG } from './legalPoliciesData.js';
 
 export const CANONICAL_ORIGIN = 'https://www.jasman.com.mx';
+export const DEFAULT_OG_IMAGE = `${CANONICAL_ORIGIN}/images/home-about-jasman.jpg`;
+export const DEFAULT_STORE_OG_IMAGE = `${CANONICAL_ORIGIN}/images/service-tires.png`;
 
 export const TALLER_ROUTE_SEO = {
   '/': {
@@ -510,18 +514,66 @@ function buildMeasureSeo(rawMeasure = '') {
   return null;
 }
 
+export function buildProductSeoMeta({
+  sku = '',
+  cleanTitle = 'Llanta Oficial Jasman',
+  excerpt = '',
+  slug = '',
+  image = '',
+} = {}) {
+  const cleanSku = String(sku || '').trim();
+  const safeTitle = String(cleanTitle || 'Llanta Oficial Jasman').trim();
+  const title = cleanSku
+    ? `${safeTitle} (SKU ${cleanSku}) | JASMAN TIRES México`
+    : `${safeTitle} | JASMAN TIRES México`;
+  const description =
+    String(excerpt || '').trim() ||
+    `Compra ${safeTitle}${
+      cleanSku ? ` (SKU ${cleanSku})` : ''
+    } en JASMAN TIRES, Tienda de Llantas #1 en México. Envío a domicilio e instalación en +80 sucursales.`;
+  const cleanSlug = String(slug || '').replace(/^\/+|\/+$/g, '');
+  const canonicalUrl = cleanSlug
+    ? `${CANONICAL_ORIGIN}/llantas/producto/${encodeURIComponent(cleanSlug)}`
+    : `${CANONICAL_ORIGIN}/llantas/catalogo`;
+
+  let ogImage = DEFAULT_STORE_OG_IMAGE;
+  if (typeof image === 'string' && image.trim() && !image.includes('missing-media')) {
+    const trimmed = image.trim();
+    if (trimmed.startsWith('http://') || trimmed.startsWith('https://')) {
+      ogImage = trimmed;
+    } else {
+      ogImage = `${CANONICAL_ORIGIN}${trimmed.startsWith('/') ? '' : '/'}${trimmed}`;
+    }
+  }
+
+  return {
+    title,
+    description,
+    canonicalUrl,
+    ogImage,
+    ogType: 'product',
+    robots: 'index, follow',
+  };
+}
+
 export function resolveSeoForLocation({
   pathname = '/',
   search = '',
   hostname = '',
 } = {}) {
-  const cleanPath =
+  let cleanPath =
     pathname && pathname !== '/' ? pathname.replace(/\/+$/, '') : '/';
+  try {
+    cleanPath = decodeURIComponent(cleanPath);
+  } catch {
+    // keep raw path on malformed URI sequence
+  }
+  const lowerPath = cleanPath.toLowerCase();
 
   // Product detail pages manage their own dynamic SEO title, description & canonical
   if (
-    cleanPath.startsWith('/llantas/producto/') ||
-    cleanPath.startsWith('/landing-tienda-preview/producto/')
+    lowerPath.startsWith('/llantas/producto/') ||
+    lowerPath.startsWith('/landing-tienda-preview/producto/')
   ) {
     return null;
   }
@@ -530,26 +582,37 @@ export function resolveSeoForLocation({
   const isLlantasSubdomain = lowerHost.startsWith('llantas.');
 
   // Subdomain llantas.jasman.com.mx/ or store landing routes
+  const STORE_PREVIEW_ALIASES = new Set([
+    '/llantas-negro',
+    '/llantas-negro-suave',
+    '/landing-tienda-preview',
+    '/landing-tienda-wix',
+    '/landing-tienda-preview-copia',
+    '/landing-tienda-preview/copia',
+    '/landing-tienda-copia',
+    '/home-tienda-preview',
+  ]);
   if (
-    (cleanPath === '/' && isLlantasSubdomain) ||
-    cleanPath === '/llantas' ||
-    cleanPath === '/landing-tienda-preview' ||
-    cleanPath === '/landing-tienda-wix' ||
-    cleanPath === '/landing-tienda-preview-copia' ||
-    cleanPath === '/landing-tienda-copia' ||
-    cleanPath === '/home-tienda-preview'
+    (lowerPath === '/' && isLlantasSubdomain) ||
+    lowerPath === '/llantas' ||
+    STORE_PREVIEW_ALIASES.has(lowerPath)
   ) {
+    const isAlias = STORE_PREVIEW_ALIASES.has(lowerPath);
     return {
       ...TIENDA_HOME_SEO,
       canonicalUrl: `${CANONICAL_ORIGIN}/llantas`,
+      ogImage: DEFAULT_STORE_OG_IMAGE,
+      robots: isAlias ? 'noindex, follow' : 'index, follow',
     };
   }
 
   // Catalog & filtered category/brand/model/measure pages
   if (
-    cleanPath === '/llantas/catalogo' ||
-    cleanPath === '/landing-tienda-preview/catalogo'
+    lowerPath === '/llantas/catalogo' ||
+    lowerPath === '/landing-tienda-preview/catalogo'
   ) {
+    const isPreviewCatalog = lowerPath === '/landing-tienda-preview/catalogo';
+    const catalogRobots = isPreviewCatalog ? 'noindex, follow' : 'index, follow';
     const params = new URLSearchParams(search || '');
     const rawCarModel = params.get('carModel') || '';
     const rawBrand = params.get('brand') || '';
@@ -568,6 +631,8 @@ export function resolveSeoForLocation({
         title: modelHit.title,
         description: modelHit.description,
         canonicalUrl: `${CANONICAL_ORIGIN}/llantas/catalogo?carModel=${encodeURIComponent(modelHit.label)}`,
+        ogImage: DEFAULT_STORE_OG_IMAGE,
+        robots: catalogRobots,
       };
     }
 
@@ -583,6 +648,8 @@ export function resolveSeoForLocation({
         title: brandHit.title,
         description: brandHit.description,
         canonicalUrl: `${CANONICAL_ORIGIN}/llantas/catalogo?brand=${encodeURIComponent(brandHit.label)}`,
+        ogImage: DEFAULT_STORE_OG_IMAGE,
+        robots: catalogRobots,
       };
     }
 
@@ -594,6 +661,8 @@ export function resolveSeoForLocation({
         title: vehicleHit.title,
         description: vehicleHit.description,
         canonicalUrl: `${CANONICAL_ORIGIN}/llantas/catalogo?vehicle=${encodeURIComponent(vehicleHit.id)}`,
+        ogImage: DEFAULT_STORE_OG_IMAGE,
+        robots: catalogRobots,
       };
     }
 
@@ -604,64 +673,159 @@ export function resolveSeoForLocation({
         title: measureHit.title,
         description: measureHit.description,
         canonicalUrl: `${CANONICAL_ORIGIN}/llantas/catalogo?measure=${encodeURIComponent(compactMeasure)}`,
+        ogImage: DEFAULT_STORE_OG_IMAGE,
+        robots: catalogRobots,
       };
     }
 
     return {
       ...TIENDA_CATALOGO_SEO,
       canonicalUrl: `${CANONICAL_ORIGIN}/llantas/catalogo`,
+      ogImage: DEFAULT_STORE_OG_IMAGE,
+      robots: catalogRobots,
     };
   }
 
-  // Account & checkout thank you routes
+  // Private utility routes (noindex, nofollow)
   if (
-    cleanPath === '/llantas/cuenta' ||
-    cleanPath === '/landing-tienda-preview/cuenta'
+    lowerPath === '/llantas/cuenta' ||
+    lowerPath === '/landing-tienda-preview/cuenta'
   ) {
     return {
       title: 'Mi Cuenta | JASMAN TIRES México',
       description:
         'Administra tu cuenta, historial de pedidos, dirección de envío y beneficios en JASMAN TIRES, Tienda de Llantas #1 en México.',
       canonicalUrl: `${CANONICAL_ORIGIN}/llantas/cuenta`,
+      ogImage: DEFAULT_STORE_OG_IMAGE,
+      robots: 'noindex, nofollow',
     };
   }
 
   if (
-    cleanPath === '/thank-you' ||
-    cleanPath === '/llantas/thank-you' ||
-    cleanPath === '/gracias'
+    lowerPath === '/thank-you' ||
+    lowerPath === '/llantas/thank-you' ||
+    lowerPath === '/gracias'
   ) {
     return {
       title: 'Confirmación de Compra | JASMAN TIRES México',
       description:
         'Gracias por tu compra en JASMAN TIRES. Consulta el resumen de tu pedido y tiempo estimado de entrega de 3 a 5 días hábiles.',
       canonicalUrl: `${CANONICAL_ORIGIN}/thank-you`,
+      ogImage: DEFAULT_STORE_OG_IMAGE,
+      robots: 'noindex, nofollow',
+    };
+  }
+
+  if (
+    lowerPath === '/admin-meta' ||
+    lowerPath === '/meta-pixel' ||
+    lowerPath === '/configuracion-meta'
+  ) {
+    return {
+      title: 'Consola Meta Pixel | JASMAN Automotriz',
+      description: 'Configuración administrativa de medición y Meta Pixel de JASMAN Automotriz.',
+      canonicalUrl: `${CANONICAL_ORIGIN}${lowerPath}`,
+      ogImage: DEFAULT_OG_IMAGE,
+      robots: 'noindex, nofollow',
+    };
+  }
+
+  // Bio / Linktree routes (canonical is /linktree; aliases are noindex, follow)
+  if (
+    lowerPath === '/linktree' ||
+    lowerPath === '/links' ||
+    lowerPath === '/taplink' ||
+    lowerPath === '/bio'
+  ) {
+    return {
+      ...TALLER_ROUTE_SEO['/linktree'],
+      canonicalUrl: `${CANONICAL_ORIGIN}/linktree`,
+      ogImage: DEFAULT_OG_IMAGE,
+      robots: lowerPath === '/linktree' ? 'index, follow' : 'noindex, follow',
+    };
+  }
+
+  // Legal policies & aliases
+  for (const policy of Object.values(LEGAL_POLICIES_CONFIG)) {
+    if (lowerPath === policy.path) {
+      return {
+        title: policy.metaTitle,
+        description: policy.metaDesc,
+        canonicalUrl: `${CANONICAL_ORIGIN}${policy.path}`,
+        ogImage: DEFAULT_OG_IMAGE,
+        robots: 'index, follow',
+      };
+    }
+    if (
+      Array.isArray(policy.aliasPaths) &&
+      policy.aliasPaths.some((a) => a.toLowerCase() === lowerPath)
+    ) {
+      return {
+        title: policy.metaTitle,
+        description: policy.metaDesc,
+        canonicalUrl: `${CANONICAL_ORIGIN}${policy.path}`,
+        ogImage: DEFAULT_OG_IMAGE,
+        robots: 'noindex, follow',
+      };
+    }
+  }
+  if (lowerPath === '/politicas' || lowerPath === '/legal') {
+    const privacy = LEGAL_POLICIES_CONFIG.privacy;
+    return {
+      title: privacy.metaTitle,
+      description: privacy.metaDesc,
+      canonicalUrl: `${CANONICAL_ORIGIN}${privacy.path}`,
+      ogImage: DEFAULT_OG_IMAGE,
+      robots: 'noindex, follow',
+    };
+  }
+
+  // Dark corporate Home previews
+  if (lowerPath === '/landing-negro' || lowerPath === '/landing-negro-suave') {
+    return {
+      ...TALLER_ROUTE_SEO['/'],
+      canonicalUrl: `${CANONICAL_ORIGIN}/`,
+      ogImage: DEFAULT_OG_IMAGE,
+      robots: 'noindex, follow',
     };
   }
 
   // Exact Taller Automotriz route match
-  if (TALLER_ROUTE_SEO[cleanPath]) {
+  if (TALLER_ROUTE_SEO[lowerPath]) {
     return {
-      ...TALLER_ROUTE_SEO[cleanPath],
-      canonicalUrl: `${CANONICAL_ORIGIN}${cleanPath === '/' ? '' : cleanPath}`,
+      ...TALLER_ROUTE_SEO[lowerPath],
+      canonicalUrl: lowerPath === '/' ? `${CANONICAL_ORIGIN}/` : `${CANONICAL_ORIGIN}${lowerPath}`,
+      ogImage: DEFAULT_OG_IMAGE,
+      robots: 'index, follow',
     };
   }
 
+  // Vacancy detail route (/bolsa-de-trabajo/:id)
+  if (lowerPath.startsWith('/bolsa-de-trabajo/')) {
+    const vacId = lowerPath.replace('/bolsa-de-trabajo/', '').trim();
+    const vac = vacantes.find((v) => String(v.id).toLowerCase() === vacId);
+    if (vac) {
+      return {
+        title: `Vacante ${vac.title} en ${vac.city} | Bolsa de Trabajo JASMAN`,
+        description: `${vac.description} Postúlate a la vacante de ${vac.title} (${vac.city}) en JASMAN Automotriz.`,
+        canonicalUrl: `${CANONICAL_ORIGIN}/bolsa-de-trabajo/${vac.id}`,
+        ogImage: DEFAULT_OG_IMAGE,
+        robots: 'index, follow',
+      };
+    }
+  }
+
   // Service detail route (/servicios/:slug)
-  if (cleanPath.startsWith('/servicios/')) {
-    const slug = cleanPath.replace('/servicios/', '').trim();
+  if (lowerPath.startsWith('/servicios/')) {
+    const slug = lowerPath.replace('/servicios/', '').trim();
     const match = [...servicios, ...paquetes].find((s) => s.slug === slug);
     const exactServiceSeo = SERVICIOS_SEO_BY_SLUG[slug];
     if (exactServiceSeo && match) {
       return {
         ...exactServiceSeo,
         canonicalUrl: `${CANONICAL_ORIGIN}/servicios/${match.slug}`,
-      };
-    }
-    if (exactServiceSeo) {
-      return {
-        ...exactServiceSeo,
-        canonicalUrl: `${CANONICAL_ORIGIN}/servicios/${slug}`,
+        ogImage: DEFAULT_OG_IMAGE,
+        robots: 'index, follow',
       };
     }
     if (match) {
@@ -669,13 +833,15 @@ export function resolveSeoForLocation({
         title: `${match.title} | Servicios JASMAN`,
         description: `${match.description} Agenda tu servicio en JASMAN, Taller Mecánico Automotriz #1 de México.`,
         canonicalUrl: `${CANONICAL_ORIGIN}/servicios/${match.slug}`,
+        ogImage: DEFAULT_OG_IMAGE,
+        robots: 'index, follow',
       };
     }
   }
 
   // Branch service detail route (/sucursales/:branchSlug/:serviceSlug) & branch detail (/sucursales/:slug)
-  if (cleanPath.startsWith('/sucursales/')) {
-    const parts = cleanPath.replace('/sucursales/', '').split('/').filter(Boolean);
+  if (lowerPath.startsWith('/sucursales/')) {
+    const parts = lowerPath.replace('/sucursales/', '').split('/').filter(Boolean);
     if (parts.length === 2) {
       const [branchSlug, serviceSlug] = parts;
       const branch = sucursales.find((s) => s.id === branchSlug);
@@ -685,6 +851,8 @@ export function resolveSeoForLocation({
           title: `${service.title} en Taller Mecánico Automotriz JASMAN Suc. ${branch.name} | ${branch.city}`,
           description: `${service.description} Agenda ${service.title} en Taller Mecánico Automotriz JASMAN Suc. ${branch.name} en ${branch.city}, ${branch.state}. Escaneo de 72 puntos y garantía.`,
           canonicalUrl: `${CANONICAL_ORIGIN}/sucursales/${branch.id}/${service.slug}`,
+          ogImage: DEFAULT_OG_IMAGE,
+          robots: 'index, follow',
         };
       }
     }
@@ -697,6 +865,8 @@ export function resolveSeoForLocation({
         return {
           ...exactBranchSeo,
           canonicalUrl: `${CANONICAL_ORIGIN}/sucursales/${branch.id}`,
+          ogImage: DEFAULT_OG_IMAGE,
+          robots: 'index, follow',
         };
       }
       if (branch) {
@@ -704,6 +874,8 @@ export function resolveSeoForLocation({
           title: `Sucursal ${branch.name} | JASMAN Taller Automotriz`,
           description: `Visita JASMAN Sucursal ${branch.name} en ${branch.city}, ${branch.state}. Llantas, alineación, balanceo y mantenimiento automotriz.`,
           canonicalUrl: `${CANONICAL_ORIGIN}/sucursales/${branch.id}`,
+          ogImage: DEFAULT_OG_IMAGE,
+          robots: 'index, follow',
         };
       }
     }

@@ -48,9 +48,6 @@ const STATIC_TALLER_PATHS = [
 
 const STATIC_PROMO_PATHS = [
   { path: '/alineacion-y-balanceo', changefreq: 'weekly', priority: '0.9' },
-  { path: '/alineacion-y-balanceo-promo', changefreq: 'weekly', priority: '0.8' },
-  { path: '/alineacion-y-balanceo-ads', changefreq: 'weekly', priority: '0.8' },
-  { path: '/promocion-alineacion-y-balanceo', changefreq: 'weekly', priority: '0.8' },
   { path: '/alineacion-y-balanceo-promocion-cdmx-octubre', changefreq: 'weekly', priority: '0.8' },
 ];
 
@@ -72,6 +69,7 @@ const TIENDA_BRANDS = [
   'Euzkadi',
   'Continental',
   'General Tire',
+  'Barum',
 ];
 
 const TIENDA_CAR_MODELS = [
