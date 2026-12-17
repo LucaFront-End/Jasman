@@ -445,6 +445,7 @@ export default function SucursalDetailPage() {
           {/* Left Sticky Column: Info + Otras Sucursales de la misma región */}
           <aside className="sucursal-left-aside">
             <div
+              className="sucursal-info-card"
               style={{
                 background: C.white,
                 borderRadius: 24,
@@ -622,6 +623,7 @@ export default function SucursalDetailPage() {
 
             <Link
               to="/sucursales"
+              className="sucursal-all-branches-link"
               style={{
                 display: 'inline-flex',
                 alignItems: 'center',
@@ -640,6 +642,7 @@ export default function SucursalDetailPage() {
             {/* Otras Sucursales de la Misma Región (debajo de info sucursal) */}
             {nearby.length > 0 && (
               <div
+                className="sucursal-nearby-card"
                 style={{
                   background: C.white,
                   borderRadius: 24,
@@ -715,7 +718,7 @@ export default function SucursalDetailPage() {
           </aside>
 
           {/* Right: Repetidor de Servicios y Paquetes de esta Sucursal */}
-          <div id="servicios-sucursal" style={{ scrollMarginTop: 104, minWidth: 0 }}>
+          <div id="servicios-sucursal" className="sucursal-services-col" style={{ scrollMarginTop: 104, minWidth: 0 }}>
             <div
               style={{
                 display: 'flex',
@@ -953,8 +956,25 @@ export default function SucursalDetailPage() {
           .sucursal-detail-grid {
             grid-template-columns: minmax(0, 1fr);
           }
+          .sucursal-services-col {
+            order: 1;
+          }
           .sucursal-left-aside {
             position: static;
+            order: 2;
+            display: flex;
+            flex-direction: column;
+            gap: 16px;
+          }
+          .sucursal-info-card {
+            display: none !important;
+          }
+          .sucursal-nearby-card {
+            order: 1;
+          }
+          .sucursal-all-branches-link {
+            order: 2;
+            margin-bottom: 0 !important;
           }
         }
         @media (max-width: 680px) {
