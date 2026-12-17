@@ -772,6 +772,7 @@ export default function SucursalDetailPage() {
 
             {/* Category filter tabs + search input (duplicado de ServiciosPage) */}
             <div
+              className="sucursal-filter-bar"
               style={{
                 display: 'flex',
                 gap: 12,
@@ -786,7 +787,10 @@ export default function SucursalDetailPage() {
                 boxShadow: '0 4px 20px rgba(0,0,0,0.035)',
               }}
             >
-              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', flex: 1 }}>
+              <div
+                className="sucursal-filter-cats"
+                style={{ display: 'flex', gap: 6, flexWrap: 'wrap', flex: '1 1 380px', minWidth: 0 }}
+              >
                 {serviceCategories.map((cat) => (
                   <button
                     key={cat}
@@ -811,6 +815,7 @@ export default function SucursalDetailPage() {
                 ))}
               </div>
               <div
+                className="sucursal-filter-search"
                 style={{
                   display: 'flex',
                   alignItems: 'center',
@@ -819,10 +824,12 @@ export default function SucursalDetailPage() {
                   borderRadius: 11,
                   background: C.light,
                   border: `1px solid ${C.border}`,
+                  flex: '1 1 220px',
                   minWidth: 220,
+                  boxSizing: 'border-box',
                 }}
               >
-                <Search size={15} color={C.gray} />
+                <Search size={15} color={C.gray} style={{ flexShrink: 0 }} />
                 <input
                   type="text"
                   placeholder={`Buscar servicio en Suc. ${branch.name}...`}
@@ -833,6 +840,7 @@ export default function SucursalDetailPage() {
                     background: 'none',
                     outline: 'none',
                     flex: 1,
+                    minWidth: 0,
                     fontSize: 13,
                     color: C.navy,
                     fontFamily: F.body,
@@ -975,6 +983,38 @@ export default function SucursalDetailPage() {
           .sucursal-all-branches-link {
             order: 2;
             margin-bottom: 0 !important;
+          }
+        }
+        @media (max-width: 768px) {
+          .sucursal-filter-bar {
+            flex-direction: column !important;
+            align-items: stretch !important;
+            padding: 14px !important;
+            gap: 10px !important;
+          }
+          .sucursal-filter-search {
+            order: 1 !important;
+            flex: none !important;
+            width: 100% !important;
+            min-width: 0 !important;
+          }
+          .sucursal-filter-cats {
+            order: 2 !important;
+            flex: none !important;
+            width: 100% !important;
+            flex-wrap: nowrap !important;
+            overflow-x: auto !important;
+            -webkit-overflow-scrolling: touch;
+            scrollbar-width: none;
+            -ms-overflow-style: none;
+            padding-bottom: 2px;
+          }
+          .sucursal-filter-cats::-webkit-scrollbar {
+            display: none;
+          }
+          .sucursal-filter-cats button {
+            flex: 0 0 auto !important;
+            white-space: nowrap !important;
           }
         }
         @media (max-width: 680px) {

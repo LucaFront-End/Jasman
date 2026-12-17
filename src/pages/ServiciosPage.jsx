@@ -42,14 +42,17 @@ export default function ServiciosPage() {
       <section style={{ padding: 'clamp(3rem, 6vw, 5rem) 1.5rem', background: C.light }}>
         <div style={{ maxWidth: 1300, margin: '0 auto' }}>
           {/* Search + Category tabs on top */}
-          <div style={{
-            display: 'flex', gap: 16, marginBottom: 40, flexWrap: 'wrap',
-            alignItems: 'center', justifyContent: 'space-between',
-            padding: '20px 24px', borderRadius: 20,
-            background: C.white, border: `1px solid ${C.border}`,
-            boxShadow: '0 4px 20px rgba(0,0,0,0.04)',
-          }}>
-            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', flex: 1 }}>
+          <div
+            className="servicios-filter-bar"
+            style={{
+              display: 'flex', gap: 16, marginBottom: 40, flexWrap: 'wrap',
+              alignItems: 'center', justifyContent: 'space-between',
+              padding: '20px 24px', borderRadius: 20,
+              background: C.white, border: `1px solid ${C.border}`,
+              boxShadow: '0 4px 20px rgba(0,0,0,0.04)',
+            }}
+          >
+            <div className="servicios-filter-cats" style={{ display: 'flex', gap: 6, flexWrap: 'wrap', flex: '1 1 420px', minWidth: 0 }}>
               {serviceCategories.map(cat => (
                 <button key={cat} onClick={() => setActiveCategory(cat)} style={{
                   padding: '9px 20px', borderRadius: 12, border: `1px solid ${activeCategory === cat ? C.red : C.border}`,
@@ -63,17 +66,20 @@ export default function ServiciosPage() {
                 </button>
               ))}
             </div>
-            <div style={{
-              display: 'flex', alignItems: 'center', gap: 8, padding: '10px 16px',
-              borderRadius: 12, background: C.light, border: `1px solid ${C.border}`,
-              minWidth: 240,
-            }}>
-              <Search size={16} color={C.gray} />
+            <div
+              className="servicios-filter-search"
+              style={{
+                display: 'flex', alignItems: 'center', gap: 8, padding: '10px 16px',
+                borderRadius: 12, background: C.light, border: `1px solid ${C.border}`,
+                flex: '1 1 240px', minWidth: 220, boxSizing: 'border-box',
+              }}
+            >
+              <Search size={16} color={C.gray} style={{ flexShrink: 0 }} />
               <input
                 type="text" placeholder="Buscar servicio..."
                 value={searchTerm} onChange={e => setSearchTerm(e.target.value)}
                 style={{
-                  border: 'none', background: 'none', outline: 'none', flex: 1,
+                  border: 'none', background: 'none', outline: 'none', flex: 1, minWidth: 0,
                   fontSize: 14, color: C.navy, fontFamily: F.body,
                 }}
               />
@@ -240,6 +246,40 @@ export default function ServiciosPage() {
           )}
         </div>
       </section>
+      <style>{`
+        @media (max-width: 768px) {
+          .servicios-filter-bar {
+            flex-direction: column !important;
+            align-items: stretch !important;
+            padding: 14px !important;
+            gap: 10px !important;
+          }
+          .servicios-filter-search {
+            order: 1 !important;
+            flex: none !important;
+            width: 100% !important;
+            min-width: 0 !important;
+          }
+          .servicios-filter-cats {
+            order: 2 !important;
+            flex: none !important;
+            width: 100% !important;
+            flex-wrap: nowrap !important;
+            overflow-x: auto !important;
+            -webkit-overflow-scrolling: touch;
+            scrollbar-width: none;
+            -ms-overflow-style: none;
+            padding-bottom: 2px;
+          }
+          .servicios-filter-cats::-webkit-scrollbar {
+            display: none;
+          }
+          .servicios-filter-cats button {
+            flex: 0 0 auto !important;
+            white-space: nowrap !important;
+          }
+        }
+      `}</style>
     </>
   );
 }

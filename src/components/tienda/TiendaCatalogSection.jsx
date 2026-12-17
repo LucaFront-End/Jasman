@@ -3,6 +3,7 @@ import { useNavigate, useLocation } from 'react-router-dom';
 import { C, F } from '../../hooks/useAnimations';
 import {
   MOST_REQUESTED_MEASURES,
+  ALL_OFFICIAL_MENU_BRANDS,
   BRAND_META,
   FEATURED_BRAND_KEYS,
   VEHICLE_TYPE_OPTIONS,
@@ -178,7 +179,13 @@ export default function TiendaCatalogSection({
   const [filtersExpanded, setFiltersExpanded] = useState(
     forceStaticCatalog ? true : false
   );
+  const sectionRef = useRef(null);
+  const medidasCardRef = useRef(null);
   const vehicleCarouselRef = useRef(null);
+  const measuresCarouselRef = useRef(null);
+  const brandsCarouselRef = useRef(null);
+  const [showMobileCompressedBar, setShowMobileCompressedBar] = useState(false);
+  const [mobileCompressedExpanded, setMobileCompressedExpanded] = useState(false);
 
   // Sync when URL query params change (e.g. navigating from Home or Navbar Mega-Menu)
   const [prevSearchStr, setPrevSearchStr] = useState(location.search);
@@ -413,11 +420,60 @@ export default function TiendaCatalogSection({
     setSortBy('featured');
   };
 
+  useEffect(() => {
+    if (forceStaticCatalog || isHomePreview || typeof window === 'undefined') {
+      return undefined;
+    }
+    let rafId = 0;
+    const evaluateSticky = () => {
+      rafId = 0;
+      if (window.innerWidth > 780) {
+        setShowMobileCompressedBar((prev) => (prev ? false : prev));
+        setMobileCompressedExpanded((prev) => (prev ? false : prev));
+        return;
+      }
+      const cardEl = medidasCardRef.current;
+      const secEl = sectionRef.current;
+      if (!cardEl || !secEl) return;
+      const stickyTop = window.innerWidth <= 640 ? 64 : 68;
+      const cardRect = cardEl.getBoundingClientRect();
+      const secRect = secEl.getBoundingClientRect();
+      const shouldShow = cardRect.bottom <= stickyTop && secRect.bottom > 180;
+      setShowMobileCompressedBar((prev) => (prev === shouldShow ? prev : shouldShow));
+      if (!shouldShow) {
+        setMobileCompressedExpanded((prev) => (prev ? false : prev));
+      }
+    };
+    const onScrollOrResize = () => {
+      if (rafId) return;
+      rafId = window.requestAnimationFrame(evaluateSticky);
+    };
+    evaluateSticky();
+    window.addEventListener('scroll', onScrollOrResize, { passive: true });
+    window.addEventListener('resize', onScrollOrResize, { passive: true });
+    return () => {
+      if (rafId) window.cancelAnimationFrame(rafId);
+      window.removeEventListener('scroll', onScrollOrResize);
+      window.removeEventListener('resize', onScrollOrResize);
+    };
+  }, [forceStaticCatalog, isHomePreview]);
+
   const displayedProducts = filteredProducts.slice(0, visibleCount);
   const topMeasures = MOST_REQUESTED_MEASURES.slice(0, 8);
+  const sliderMeasures = forceStaticCatalog ? topMeasures : MOST_REQUESTED_MEASURES;
+  const sliderBrands = useMemo(() => {
+    if (forceStaticCatalog) return FEATURED_BRAND_KEYS;
+    return [
+      ...FEATURED_BRAND_KEYS,
+      ...ALL_OFFICIAL_MENU_BRANDS.filter(
+        (b) => !FEATURED_BRAND_KEYS.includes(b) && BRAND_META[b]
+      ),
+    ];
+  }, [forceStaticCatalog]);
 
   return (
     <section
+      ref={sectionRef}
       id={id}
       className="jasman-catalog-main-section"
       style={{
@@ -892,6 +948,7 @@ export default function TiendaCatalogSection({
         {/* 2. UNIFIED MINIMALIST CONSOLE: MEDIDAS MÁS PEDIDAS + MARCAS MÁS PEDIDAS + BUSCADOR (Collapsible / Expandable) */}
         <div
           id="medidas-pedidas"
+          ref={medidasCardRef}
           style={{
             position: !filtersExpanded ? 'sticky' : 'relative',
             top: !filtersExpanded ? 82 : 'auto',
@@ -931,7 +988,8 @@ export default function TiendaCatalogSection({
                 display: 'flex',
                 flexDirection: 'column',
                 justifyContent: 'space-between',
-                gap: 14,
+                gap: 12,
+                minWidth: 0,
               }}
             >
               <div
@@ -939,6 +997,7 @@ export default function TiendaCatalogSection({
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'space-between',
+                  gap: 8,
                 }}
               >
                 <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
@@ -963,39 +1022,113 @@ export default function TiendaCatalogSection({
                     Medidas más <strong style={{ color: C.red }}>pedidas</strong>
                   </span>
                 </div>
-                {searchQuery && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setSearchQuery('');
-                      if (isFullCatalogPage) {
-                        navigateToStoreCatalog({ measure: '' }, { replace: true });
-                      }
-                    }}
-                    style={{
-                      border: 'none',
-                      background: 'transparent',
-                      fontFamily: F.heading,
-                      fontSize: 10,
-                      fontWeight: 700,
-                      color: C.red,
-                      cursor: 'pointer',
-                    }}
-                  >
-                    Ver todas
-                  </button>
-                )}
+                <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                  {searchQuery && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSearchQuery('');
+                        if (isFullCatalogPage) {
+                          navigateToStoreCatalog({ measure: '' }, { replace: true });
+                        }
+                      }}
+                      style={{
+                        border: 'none',
+                        background: 'transparent',
+                        fontFamily: F.heading,
+                        fontSize: 10,
+                        fontWeight: 700,
+                        color: C.red,
+                        cursor: 'pointer',
+                      }}
+                    >
+                      Ver todas
+                    </button>
+                  )}
+                  {!forceStaticCatalog && (
+                    <div style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                      <button
+                        type="button"
+                        aria-label="Medidas anteriores"
+                        onClick={() => {
+                          measuresCarouselRef.current?.scrollBy({
+                            left: -240,
+                            behavior: 'smooth',
+                          });
+                        }}
+                        style={{
+                          width: 26,
+                          height: 26,
+                          borderRadius: '50%',
+                          border: '1px solid rgba(26, 31, 54, 0.12)',
+                          background: '#FFFFFF',
+                          color: C.navy,
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          cursor: 'pointer',
+                        }}
+                      >
+                        <ChevronLeft size={13} />
+                      </button>
+                      <button
+                        type="button"
+                        aria-label="Siguientes medidas"
+                        onClick={() => {
+                          measuresCarouselRef.current?.scrollBy({
+                            left: 240,
+                            behavior: 'smooth',
+                          });
+                        }}
+                        style={{
+                          width: 26,
+                          height: 26,
+                          borderRadius: '50%',
+                          border: '1px solid rgba(26, 31, 54, 0.12)',
+                          background: '#FFFFFF',
+                          color: C.navy,
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          cursor: 'pointer',
+                        }}
+                      >
+                        <ChevronRight size={13} />
+                      </button>
+                    </div>
+                  )}
+                </div>
               </div>
 
               <div
-                className="catalog-measures-pill-grid"
-                style={{
-                  display: 'grid',
-                  gridTemplateColumns: 'repeat(4, 1fr)',
-                  gap: 8,
-                }}
+                ref={measuresCarouselRef}
+                className={
+                  forceStaticCatalog
+                    ? 'catalog-measures-pill-grid'
+                    : 'catalog-measures-carousel-row'
+                }
+                style={
+                  forceStaticCatalog
+                    ? {
+                        display: 'grid',
+                        gridTemplateColumns: 'repeat(4, 1fr)',
+                        gap: 8,
+                      }
+                    : {
+                        display: 'flex',
+                        flexWrap: 'nowrap',
+                        alignItems: 'center',
+                        gap: 8,
+                        overflowX: 'auto',
+                        scrollSnapType: 'x mandatory',
+                        padding: '2px 2px 4px',
+                        scrollbarWidth: 'none',
+                        msOverflowStyle: 'none',
+                        WebkitOverflowScrolling: 'touch',
+                      }
+                }
               >
-                {topMeasures.map((m) => {
+                {sliderMeasures.map((m) => {
                   const isSelected =
                     searchQuery.replace(/\s+/g, '').toUpperCase() === m.raw.toUpperCase();
                   return (
@@ -1015,7 +1148,14 @@ export default function TiendaCatalogSection({
                         navigateToStoreCatalog({ measure: nextMeasure }, { replace: true });
                       }}
                       style={{
-                        padding: '10px 8px',
+                        ...(forceStaticCatalog
+                          ? {}
+                          : {
+                              flex: '0 0 auto',
+                              scrollSnapAlign: 'start',
+                              whiteSpace: 'nowrap',
+                            }),
+                        padding: forceStaticCatalog ? '10px 8px' : '9px 14px',
                         borderRadius: 9999,
                         border: isSelected
                           ? `1.5px solid ${C.red}`
@@ -1050,9 +1190,10 @@ export default function TiendaCatalogSection({
                 display: 'flex',
                 flexDirection: 'column',
                 justifyContent: 'space-between',
-                gap: 14,
+                gap: 12,
                 paddingLeft: 24,
                 borderLeft: '1px solid rgba(26, 31, 54, 0.06)',
+                minWidth: 0,
               }}
               className="catalog-brands-column"
             >
@@ -1061,6 +1202,7 @@ export default function TiendaCatalogSection({
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'space-between',
+                  gap: 8,
                 }}
               >
                 <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
@@ -1085,40 +1227,114 @@ export default function TiendaCatalogSection({
                     Marcas más <strong style={{ color: C.red }}>pedidas</strong>
                   </span>
                 </div>
-                {brand !== 'Todas' && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setBrand('Todas');
-                      if (isFullCatalogPage) {
-                        navigateToStoreCatalog({ brand: 'Todas' }, { replace: true });
-                      }
-                    }}
-                    style={{
-                      border: 'none',
-                      background: 'transparent',
-                      fontFamily: F.heading,
-                      fontSize: 10,
-                      fontWeight: 700,
-                      color: C.red,
-                      cursor: 'pointer',
-                    }}
-                  >
-                    Todas
-                  </button>
-                )}
+                <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                  {brand !== 'Todas' && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setBrand('Todas');
+                        if (isFullCatalogPage) {
+                          navigateToStoreCatalog({ brand: 'Todas' }, { replace: true });
+                        }
+                      }}
+                      style={{
+                        border: 'none',
+                        background: 'transparent',
+                        fontFamily: F.heading,
+                        fontSize: 10,
+                        fontWeight: 700,
+                        color: C.red,
+                        cursor: 'pointer',
+                      }}
+                    >
+                      Todas
+                    </button>
+                  )}
+                  {!forceStaticCatalog && (
+                    <div style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                      <button
+                        type="button"
+                        aria-label="Marcas anteriores"
+                        onClick={() => {
+                          brandsCarouselRef.current?.scrollBy({
+                            left: -240,
+                            behavior: 'smooth',
+                          });
+                        }}
+                        style={{
+                          width: 26,
+                          height: 26,
+                          borderRadius: '50%',
+                          border: '1px solid rgba(26, 31, 54, 0.12)',
+                          background: '#FFFFFF',
+                          color: C.navy,
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          cursor: 'pointer',
+                        }}
+                      >
+                        <ChevronLeft size={13} />
+                      </button>
+                      <button
+                        type="button"
+                        aria-label="Siguientes marcas"
+                        onClick={() => {
+                          brandsCarouselRef.current?.scrollBy({
+                            left: 240,
+                            behavior: 'smooth',
+                          });
+                        }}
+                        style={{
+                          width: 26,
+                          height: 26,
+                          borderRadius: '50%',
+                          border: '1px solid rgba(26, 31, 54, 0.12)',
+                          background: '#FFFFFF',
+                          color: C.navy,
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          cursor: 'pointer',
+                        }}
+                      >
+                        <ChevronRight size={13} />
+                      </button>
+                    </div>
+                  )}
+                </div>
               </div>
 
               <div
-                style={{
-                  display: 'grid',
-                  gridTemplateColumns: 'repeat(5, 1fr)',
-                  gap: 8,
-                  height: '100%',
-                }}
-                className="catalog-brands-tile-grid"
+                ref={brandsCarouselRef}
+                style={
+                  forceStaticCatalog
+                    ? {
+                        display: 'grid',
+                        gridTemplateColumns: 'repeat(5, 1fr)',
+                        gap: 8,
+                        height: '100%',
+                      }
+                    : {
+                        display: 'flex',
+                        flexWrap: 'nowrap',
+                        alignItems: 'center',
+                        gap: 8,
+                        overflowX: 'auto',
+                        scrollSnapType: 'x mandatory',
+                        padding: '2px 2px 4px',
+                        scrollbarWidth: 'none',
+                        msOverflowStyle: 'none',
+                        WebkitOverflowScrolling: 'touch',
+                      }
+                }
+                className={
+                  forceStaticCatalog
+                    ? 'catalog-brands-tile-grid'
+                    : 'catalog-brands-carousel-row'
+                }
               >
-                {FEATURED_BRAND_KEYS.map((brandName) => {
+                {sliderBrands.map((brandName) => {
                   const meta = BRAND_META[brandName];
                   const active = brand === brandName;
                   return (
@@ -1139,8 +1355,15 @@ export default function TiendaCatalogSection({
                       }}
                       title={brandName}
                       style={{
-                        minHeight: 68,
-                        padding: '10px 8px',
+                        ...(forceStaticCatalog
+                          ? { minHeight: 68, padding: '10px 8px' }
+                          : {
+                              flex: '0 0 112px',
+                              minWidth: 112,
+                              height: 52,
+                              padding: '8px 10px',
+                              scrollSnapAlign: 'start',
+                            }),
                         borderRadius: 16,
                         border: active
                           ? `1.5px solid ${C.red}`
@@ -1160,7 +1383,7 @@ export default function TiendaCatalogSection({
                         src={meta.logo}
                         alt={brandName}
                         style={{
-                          height: 21,
+                          height: forceStaticCatalog ? 21 : 20,
                           maxWidth: '92%',
                           width: 'auto',
                           objectFit: 'contain',
@@ -1588,7 +1811,470 @@ export default function TiendaCatalogSection({
         )}
       </div>
 
+      {/* MOBILE FLOATING COMPRESSED STICKY FILTER BAR BELOW NAVBAR WHEN SCROLLING */}
+      {!forceStaticCatalog && !isHomePreview && showMobileCompressedBar && (
+        <>
+          {mobileCompressedExpanded && (
+            <div
+              aria-hidden="true"
+              onClick={() => setMobileCompressedExpanded(false)}
+              style={{
+                position: 'fixed',
+                inset: 0,
+                background: 'rgba(15, 20, 36, 0.18)',
+                zIndex: 935,
+              }}
+              className="catalog-mobile-sticky-backdrop"
+            />
+          )}
+          <div className="catalog-mobile-sticky-bar">
+            <div
+              style={{
+                background: 'rgba(255, 255, 255, 0.97)',
+                backdropFilter: 'saturate(180%) blur(20px)',
+                WebkitBackdropFilter: 'saturate(180%) blur(20px)',
+                borderRadius: 20,
+                border: '1px solid rgba(26, 31, 54, 0.10)',
+                boxShadow: '0 14px 36px rgba(15, 23, 42, 0.14)',
+                padding: '8px 10px',
+              }}
+            >
+              {/* 1-Row Compressed Bar: Quick Search + Filtros Pill */}
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                <div style={{ position: 'relative', flex: 1, minWidth: 0 }}>
+                  <Search
+                    size={14}
+                    style={{
+                      position: 'absolute',
+                      left: 11,
+                      top: '50%',
+                      transform: 'translateY(-50%)',
+                      color: '#94A3B8',
+                      pointerEvents: 'none',
+                    }}
+                  />
+                  <input
+                    type="text"
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    placeholder="Buscar medida, marca o SKU..."
+                    style={{
+                      width: '100%',
+                      boxSizing: 'border-box',
+                      padding: searchQuery ? '8px 28px 8px 32px' : '8px 12px 8px 32px',
+                      borderRadius: 9999,
+                      border: '1px solid rgba(26, 31, 54, 0.08)',
+                      background: '#F5F5F7',
+                      fontFamily: F.body,
+                      fontSize: 12,
+                      color: C.navy,
+                      outline: 'none',
+                    }}
+                  />
+                  {searchQuery && (
+                    <button
+                      type="button"
+                      aria-label="Limpiar búsqueda"
+                      onClick={() => {
+                        setSearchQuery('');
+                        if (isFullCatalogPage) {
+                          navigateToStoreCatalog({ measure: '' }, { replace: true });
+                        }
+                      }}
+                      style={{
+                        position: 'absolute',
+                        right: 6,
+                        top: '50%',
+                        transform: 'translateY(-50%)',
+                        width: 20,
+                        height: 20,
+                        borderRadius: '50%',
+                        border: 'none',
+                        background: 'rgba(26, 31, 54, 0.12)',
+                        color: C.navy,
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        cursor: 'pointer',
+                      }}
+                    >
+                      <X size={11} />
+                    </button>
+                  )}
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => setMobileCompressedExpanded((prev) => !prev)}
+                  style={{
+                    flexShrink: 0,
+                    padding: '8px 12px',
+                    borderRadius: 9999,
+                    border: 'none',
+                    background: mobileCompressedExpanded ? C.red : C.navy,
+                    color: '#FFFFFF',
+                    fontFamily: F.heading,
+                    fontSize: 11,
+                    fontWeight: 800,
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 5,
+                    cursor: 'pointer',
+                  }}
+                >
+                  <SlidersHorizontal size={12} />
+                  <span>Filtros</span>
+                  {activeFilterCount > 0 && (
+                    <span
+                      style={{
+                        minWidth: 16,
+                        height: 16,
+                        padding: '0 4px',
+                        borderRadius: 9999,
+                        background: mobileCompressedExpanded ? '#FFFFFF' : C.red,
+                        color: mobileCompressedExpanded ? C.red : '#FFFFFF',
+                        fontSize: 9.5,
+                        fontWeight: 900,
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                      }}
+                    >
+                      {activeFilterCount}
+                    </span>
+                  )}
+                  {mobileCompressedExpanded ? (
+                    <ChevronUp size={13} />
+                  ) : (
+                    <ChevronDown size={13} />
+                  )}
+                </button>
+              </div>
+
+              {/* Expandable Compact Filter Tray */}
+              {mobileCompressedExpanded && (
+                <div
+                  style={{
+                    marginTop: 10,
+                    paddingTop: 10,
+                    borderTop: '1px solid rgba(26, 31, 54, 0.08)',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: 10,
+                    maxHeight: 'calc(100vh - 150px)',
+                    overflowY: 'auto',
+                  }}
+                >
+                  {/* Compact 2x2 Ancho / Perfil / Rin / Ordenar */}
+                  <div
+                    style={{
+                      display: 'grid',
+                      gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
+                      gap: 7,
+                    }}
+                  >
+                    <select
+                      value={width}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setWidth(val);
+                        if (isFullCatalogPage) {
+                          navigateToStoreCatalog({ width: val }, { replace: true });
+                        }
+                      }}
+                      style={{
+                        padding: '8px 10px',
+                        borderRadius: 12,
+                        border: '1px solid rgba(26, 31, 54, 0.09)',
+                        background: width !== 'Todos' ? C.navy : '#F5F5F7',
+                        color: width !== 'Todos' ? C.white : C.navy,
+                        fontFamily: F.heading,
+                        fontSize: 11,
+                        fontWeight: 700,
+                        outline: 'none',
+                      }}
+                    >
+                      {availableWidths.map((w) => (
+                        <option key={w} value={w} style={{ background: C.white, color: C.navy }}>
+                          {w === 'Todos' ? 'Ancho' : `Ancho ${w}`}
+                        </option>
+                      ))}
+                    </select>
+
+                    <select
+                      value={profile}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setProfile(val);
+                        if (isFullCatalogPage) {
+                          navigateToStoreCatalog({ profile: val }, { replace: true });
+                        }
+                      }}
+                      style={{
+                        padding: '8px 10px',
+                        borderRadius: 12,
+                        border: '1px solid rgba(26, 31, 54, 0.09)',
+                        background: profile !== 'Todos' ? C.navy : '#F5F5F7',
+                        color: profile !== 'Todos' ? C.white : C.navy,
+                        fontFamily: F.heading,
+                        fontSize: 11,
+                        fontWeight: 700,
+                        outline: 'none',
+                      }}
+                    >
+                      {availableProfiles.map((pr) => (
+                        <option key={pr} value={pr} style={{ background: C.white, color: C.navy }}>
+                          {pr === 'Todos' ? 'Perfil' : `Perfil ${pr}`}
+                        </option>
+                      ))}
+                    </select>
+
+                    <select
+                      value={rim}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setRim(val);
+                        if (isFullCatalogPage) {
+                          navigateToStoreCatalog({ rim: val }, { replace: true });
+                        }
+                      }}
+                      style={{
+                        padding: '8px 10px',
+                        borderRadius: 12,
+                        border: '1px solid rgba(26, 31, 54, 0.09)',
+                        background: rim !== 'Todos' ? C.navy : '#F5F5F7',
+                        color: rim !== 'Todos' ? C.white : C.navy,
+                        fontFamily: F.heading,
+                        fontSize: 11,
+                        fontWeight: 700,
+                        outline: 'none',
+                      }}
+                    >
+                      {availableRims.map((r) => (
+                        <option key={r} value={r} style={{ background: C.white, color: C.navy }}>
+                          {r === 'Todos' ? 'Rin' : `Rin ${r}`}
+                        </option>
+                      ))}
+                    </select>
+
+                    <select
+                      value={sortBy}
+                      onChange={(e) => setSortBy(e.target.value)}
+                      style={{
+                        padding: '8px 10px',
+                        borderRadius: 12,
+                        border: '1px solid rgba(26, 31, 54, 0.09)',
+                        background: '#F5F5F7',
+                        color: C.navy,
+                        fontFamily: F.heading,
+                        fontSize: 11,
+                        fontWeight: 700,
+                        outline: 'none',
+                      }}
+                    >
+                      <option value="featured">Destacados</option>
+                      <option value="price-asc">Menor precio</option>
+                      <option value="price-desc">Mayor precio</option>
+                      <option value="stock-desc">Mayor stock</option>
+                    </select>
+                  </div>
+
+                  {/* Single-Row Quick Measures */}
+                  <div>
+                    <div
+                      style={{
+                        fontFamily: F.heading,
+                        fontSize: 9.5,
+                        fontWeight: 800,
+                        letterSpacing: '0.14em',
+                        textTransform: 'uppercase',
+                        color: '#64748B',
+                        marginBottom: 5,
+                      }}
+                    >
+                      Medidas más pedidas
+                    </div>
+                    <div className="catalog-measures-carousel-row" style={{ display: 'flex', flexWrap: 'nowrap', gap: 6, overflowX: 'auto', paddingBottom: 2 }}>
+                      {sliderMeasures.map((m) => {
+                        const isSelected =
+                          searchQuery.replace(/\s+/g, '').toUpperCase() === m.raw.toUpperCase();
+                        return (
+                          <button
+                            key={m.raw}
+                            type="button"
+                            onClick={() => {
+                              const nextMeasure = isSelected ? '' : m.raw;
+                              setSearchQuery(nextMeasure);
+                              if (isFullCatalogPage) {
+                                navigateToStoreCatalog({ measure: nextMeasure }, { replace: true });
+                              }
+                            }}
+                            style={{
+                              flex: '0 0 auto',
+                              whiteSpace: 'nowrap',
+                              padding: '6px 11px',
+                              borderRadius: 9999,
+                              border: isSelected
+                                ? `1.5px solid ${C.red}`
+                                : '1px solid rgba(26, 31, 54, 0.12)',
+                              background: isSelected ? '#FFF5F5' : '#FFFFFF',
+                              fontFamily: F.heading,
+                              fontSize: 11,
+                              fontWeight: 800,
+                              cursor: 'pointer',
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: 4,
+                            }}
+                          >
+                            <span style={{ color: C.navy }}>{m.prefix}</span>
+                            <span style={{ color: C.red, fontWeight: 900 }}>{m.rim}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {/* Single-Row Quick Brands */}
+                  <div>
+                    <div
+                      style={{
+                        fontFamily: F.heading,
+                        fontSize: 9.5,
+                        fontWeight: 800,
+                        letterSpacing: '0.14em',
+                        textTransform: 'uppercase',
+                        color: '#64748B',
+                        marginBottom: 5,
+                      }}
+                    >
+                      Marcas
+                    </div>
+                    <div className="catalog-brands-carousel-row" style={{ display: 'flex', flexWrap: 'nowrap', gap: 6, overflowX: 'auto', paddingBottom: 2 }}>
+                      {sliderBrands.map((brandName) => {
+                        const meta = BRAND_META[brandName];
+                        const active = brand === brandName;
+                        return (
+                          <button
+                            key={brandName}
+                            type="button"
+                            onClick={() => {
+                              const nextBrand = active ? 'Todas' : brandName;
+                              setBrand(nextBrand);
+                              if (isFullCatalogPage) {
+                                navigateToStoreCatalog({ brand: nextBrand }, { replace: true });
+                              }
+                            }}
+                            title={brandName}
+                            style={{
+                              flex: '0 0 92px',
+                              minWidth: 92,
+                              height: 38,
+                              padding: '6px 8px',
+                              borderRadius: 12,
+                              border: active
+                                ? `1.5px solid ${C.red}`
+                                : '1px solid rgba(26, 31, 54, 0.10)',
+                              background: active ? '#FFF5F5' : '#FFFFFF',
+                              display: 'flex',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                              cursor: 'pointer',
+                            }}
+                          >
+                            <img
+                              src={meta.logo}
+                              alt={brandName}
+                              style={{
+                                height: 15,
+                                maxWidth: '90%',
+                                width: 'auto',
+                                objectFit: 'contain',
+                              }}
+                            />
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {/* Bottom Drawer Actions */}
+                  <div
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: 8,
+                      paddingTop: 6,
+                      borderTop: '1px solid rgba(26, 31, 54, 0.06)',
+                    }}
+                  >
+                    {activeFilterCount > 0 ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          resetFilters();
+                          if (isFullCatalogPage) {
+                            navigate('/llantas/catalogo', { replace: true });
+                          }
+                        }}
+                        style={{
+                          padding: '7px 12px',
+                          borderRadius: 9999,
+                          border: 'none',
+                          background: 'rgba(196,30,36,0.08)',
+                          color: C.red,
+                          fontFamily: F.heading,
+                          fontSize: 10.5,
+                          fontWeight: 800,
+                          cursor: 'pointer',
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: 4,
+                        }}
+                      >
+                        <RotateCcw size={11} /> Limpiar ({activeFilterCount})
+                      </button>
+                    ) : (
+                      <span style={{ fontSize: 11.5, color: '#64748B', fontFamily: F.body }}>
+                        <strong style={{ color: C.navy }}>{filteredProducts.length}</strong> modelos
+                      </span>
+                    )}
+
+                    <button
+                      type="button"
+                      onClick={() => setMobileCompressedExpanded(false)}
+                      style={{
+                        padding: '8px 16px',
+                        borderRadius: 9999,
+                        border: 'none',
+                        background: C.navy,
+                        color: '#FFFFFF',
+                        fontFamily: F.heading,
+                        fontSize: 11,
+                        fontWeight: 800,
+                        cursor: 'pointer',
+                      }}
+                    >
+                      Ver {filteredProducts.length} modelos
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+        </>
+      )}
+
       <style>{`
+        .catalog-measures-carousel-row::-webkit-scrollbar,
+        .catalog-brands-carousel-row::-webkit-scrollbar {
+          display: none;
+        }
+        .catalog-mobile-sticky-bar,
+        .catalog-mobile-sticky-backdrop {
+          display: none;
+        }
         @media (min-width: 981px) {
           .catalog-bottom-filter-row,
           .catalog-bottom-filter-left {
@@ -1691,9 +2377,25 @@ export default function TiendaCatalogSection({
           .catalog-brands-tile-grid {
             grid-template-columns: repeat(3, 1fr) !important;
           }
+          .catalog-mobile-sticky-bar {
+            display: block !important;
+            position: fixed;
+            top: 68px;
+            left: 12px;
+            right: 12px;
+            z-index: 940;
+          }
+          .catalog-mobile-sticky-backdrop {
+            display: block !important;
+          }
           .tienda-bento-product-grid {
             grid-template-columns: 1fr !important;
             gap: 16px !important;
+          }
+        }
+        @media (max-width: 640px) {
+          .catalog-mobile-sticky-bar {
+            top: 64px !important;
           }
         }
       `}</style>
