@@ -10,6 +10,7 @@ import {
   BRAND_META,
   JASMAN_STORE_LOGOS,
   getProductPath,
+  getProductSearchRank,
   useWixCatalogProducts,
   formatMXN,
 } from '../../data/productosMasterData';
@@ -181,35 +182,25 @@ export default function TiendaNavbar({ legacyMode = false, darkTheme = null }) {
         { label: 'Contacto', href: '/contacto' },
       ];
 
-  // Live instant search matches (measures, brands, vehicle types, and compatible car models)
+  // Live instant search matches (title/measure first, metadata second, SKU last)
   const searchMatches = useMemo(() => {
     const trimmed = searchQuery.trim();
     if (!trimmed) return [];
-    const lower = trimmed.toLowerCase();
-    const normalizedMeasure = normalizeMeasureToken(trimmed).toLowerCase();
-    const tokens = lower.split(/\s+/).filter(Boolean);
 
-    return catalogProducts.filter((p) => {
-      const haystack = [
-        p.cleanTitle,
-        p.title,
-        p.brand,
-        p.model,
-        p.measure,
-        p.rim,
-        p.reference,
-        ...(Array.isArray(p.vehicleTypes) ? p.vehicleTypes : [p.vehicleType]),
-        ...(Array.isArray(p.compatibleModels) ? p.compatibleModels : []),
-      ]
-        .filter(Boolean)
-        .join(' ')
-        .toLowerCase();
+    const ranked = [];
+    for (const p of catalogProducts) {
+      const rank = getProductSearchRank(p, trimmed);
+      if (rank === null) continue;
+      ranked.push({ p, rank });
+    }
 
-      if (normalizedMeasure && haystack.includes(normalizedMeasure)) {
-        return true;
-      }
-      return tokens.every((tok) => haystack.includes(tok));
-    });
+    return ranked
+      .sort((a, b) => {
+        if (a.rank !== b.rank) return a.rank - b.rank;
+        if (a.p.inStock !== b.p.inStock) return a.p.inStock ? -1 : 1;
+        return 0;
+      })
+      .map((item) => item.p);
   }, [catalogProducts, searchQuery]);
 
   const handleQuickVehicle = (vehicleId) => {

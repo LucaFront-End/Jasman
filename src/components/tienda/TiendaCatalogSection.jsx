@@ -8,6 +8,7 @@ import {
   FEATURED_BRAND_KEYS,
   VEHICLE_TYPE_OPTIONS,
   POPULAR_CAR_MODELS,
+  getProductSearchRank,
   useWixCatalogProducts,
 } from '../../data/productosMasterData';
 import TiendaProductCard from './TiendaProductCard';
@@ -323,10 +324,10 @@ export default function TiendaCatalogSection({
   const filteredProducts = useMemo(() => {
     const carModelMeasureSet = activeCarModelObj
       ? new Set(
-          activeCarModelObj.measures.map((m) =>
-            m.replace(/\s+/g, '').toUpperCase()
-          )
+        activeCarModelObj.measures.map((m) =>
+          m.replace(/\s+/g, '').toUpperCase()
         )
+      )
       : null;
 
     // Check if catalog has at least 1 exact OEM measure match for the chosen car model
@@ -336,44 +337,46 @@ export default function TiendaCatalogSection({
         carModelMeasureSet.has(String(p.measure || '').replace(/\s+/g, '').toUpperCase())
       );
 
-    return catalogProducts
-      .filter((p) => {
-        if (onlyInStock && !p.inStock) return false;
+    const hasSearch = Boolean(effectiveSearch.trim());
+    const ranked = [];
 
-        if (activeCarModelObj && hasExactCarModelMeasureMatch) {
-          const normMeasure = String(p.measure || '').replace(/\s+/g, '').toUpperCase();
-          if (!carModelMeasureSet.has(normMeasure)) return false;
-        } else if (vehicleType !== 'Todos') {
-          const matchesVehicle =
-            !forceStaticCatalog && Array.isArray(p.vehicleTypes)
-              ? p.vehicleTypes.includes(vehicleType) || p.vehicleType === vehicleType
-              : p.vehicleType === vehicleType;
-          if (!matchesVehicle) return false;
+    for (const p of catalogProducts) {
+      if (onlyInStock && !p.inStock) continue;
+
+      if (activeCarModelObj && hasExactCarModelMeasureMatch) {
+        const normMeasure = String(p.measure || '').replace(/\s+/g, '').toUpperCase();
+        if (!carModelMeasureSet.has(normMeasure)) continue;
+      } else if (vehicleType !== 'Todos') {
+        const matchesVehicle =
+          !forceStaticCatalog && Array.isArray(p.vehicleTypes)
+            ? p.vehicleTypes.includes(vehicleType) || p.vehicleType === vehicleType
+            : p.vehicleType === vehicleType;
+        if (!matchesVehicle) continue;
+      }
+
+      if (category !== 'Todos' && p.category !== category) continue;
+      if (brand !== 'Todas' && p.brand !== brand) continue;
+      if (rim !== 'Todos' && p.rim !== rim) continue;
+      if (width !== 'Todos' && p.width !== width) continue;
+      if (profile !== 'Todos' && p.profile !== profile) continue;
+
+      let searchRank = 0;
+      if (hasSearch) {
+        const rank = getProductSearchRank(p, effectiveSearch);
+        if (rank === null) continue;
+        searchRank = rank;
+      }
+
+      ranked.push({ p, searchRank });
+    }
+
+    return ranked
+      .sort((itemA, itemB) => {
+        if (hasSearch && itemA.searchRank !== itemB.searchRank) {
+          return itemA.searchRank - itemB.searchRank;
         }
-
-        if (category !== 'Todos' && p.category !== category) return false;
-        if (brand !== 'Todas' && p.brand !== brand) return false;
-        if (rim !== 'Todos' && p.rim !== rim) return false;
-        if (width !== 'Todos' && p.width !== width) return false;
-        if (profile !== 'Todos' && p.profile !== profile) return false;
-
-        if (effectiveSearch.trim()) {
-          const q = effectiveSearch.trim().toLowerCase().replace(/\s+/g, '');
-          const vTypesText = Array.isArray(p.vehicleTypes)
-            ? p.vehicleTypes.join(' ')
-            : p.vehicleType;
-          const compatText = Array.isArray(p.compatibleModels)
-            ? p.compatibleModels.join(' ')
-            : '';
-          const searchable = `${p.cleanTitle} ${p.brand} ${p.reference} ${p.measure || ''} ${p.category} ${vTypesText} ${compatText}`
-            .toLowerCase()
-            .replace(/\s+/g, '');
-          if (!searchable.includes(q)) return false;
-        }
-
-        return true;
-      })
-      .sort((a, b) => {
+        const a = itemA.p;
+        const b = itemB.p;
         if (a.inStock !== b.inStock) return a.inStock ? -1 : 1;
         if (sortBy === 'price-asc') {
           return (a.finalPriceTaxExcluded || 999999) - (b.finalPriceTaxExcluded || 999999);
@@ -385,7 +388,8 @@ export default function TiendaCatalogSection({
           return (b.quantity || 0) - (a.quantity || 0);
         }
         return 0;
-      });
+      })
+      .map((item) => item.p);
   }, [
     catalogProducts,
     activeCarModelObj,
@@ -746,9 +750,8 @@ export default function TiendaCatalogSection({
                   <button
                     key={vt.id}
                     type="button"
-                    className={`jasman-selectable-filter catalog-8vehicle-card${
-                      isSelected ? ' is-selected' : ''
-                    }`}
+                    className={`jasman-selectable-filter catalog-8vehicle-card${isSelected ? ' is-selected' : ''
+                      }`}
                     onClick={() => {
                       const nextVehicle = isSelected ? 'Todos' : vt.id;
                       setVehicleType(nextVehicle);
@@ -1111,22 +1114,22 @@ export default function TiendaCatalogSection({
                 style={
                   forceStaticCatalog
                     ? {
-                        display: 'grid',
-                        gridTemplateColumns: 'repeat(4, 1fr)',
-                        gap: 8,
-                      }
+                      display: 'grid',
+                      gridTemplateColumns: 'repeat(4, 1fr)',
+                      gap: 8,
+                    }
                     : {
-                        display: 'flex',
-                        flexWrap: 'nowrap',
-                        alignItems: 'center',
-                        gap: 8,
-                        overflowX: 'auto',
-                        scrollSnapType: 'x mandatory',
-                        padding: '2px 2px 4px',
-                        scrollbarWidth: 'none',
-                        msOverflowStyle: 'none',
-                        WebkitOverflowScrolling: 'touch',
-                      }
+                      display: 'flex',
+                      flexWrap: 'nowrap',
+                      alignItems: 'center',
+                      gap: 8,
+                      overflowX: 'auto',
+                      scrollSnapType: 'x mandatory',
+                      padding: '2px 2px 4px',
+                      scrollbarWidth: 'none',
+                      msOverflowStyle: 'none',
+                      WebkitOverflowScrolling: 'touch',
+                    }
                 }
               >
                 {sliderMeasures.map((m) => {
@@ -1136,9 +1139,8 @@ export default function TiendaCatalogSection({
                     <button
                       key={m.raw}
                       type="button"
-                      className={`jasman-selectable-filter${
-                        isSelected ? ' is-selected' : ''
-                      }`}
+                      className={`jasman-selectable-filter${isSelected ? ' is-selected' : ''
+                        }`}
                       onClick={() => {
                         if (!isFullCatalogPage) {
                           navigateToStoreCatalog({ measure: m.raw });
@@ -1152,10 +1154,10 @@ export default function TiendaCatalogSection({
                         ...(forceStaticCatalog
                           ? {}
                           : {
-                              flex: '0 0 auto',
-                              scrollSnapAlign: 'start',
-                              whiteSpace: 'nowrap',
-                            }),
+                            flex: '0 0 auto',
+                            scrollSnapAlign: 'start',
+                            whiteSpace: 'nowrap',
+                          }),
                         padding: forceStaticCatalog ? '10px 8px' : '9px 14px',
                         borderRadius: 9999,
                         border: isSelected
@@ -1311,23 +1313,23 @@ export default function TiendaCatalogSection({
                 style={
                   forceStaticCatalog
                     ? {
-                        display: 'grid',
-                        gridTemplateColumns: 'repeat(5, 1fr)',
-                        gap: 8,
-                        height: '100%',
-                      }
+                      display: 'grid',
+                      gridTemplateColumns: 'repeat(5, 1fr)',
+                      gap: 8,
+                      height: '100%',
+                    }
                     : {
-                        display: 'flex',
-                        flexWrap: 'nowrap',
-                        alignItems: 'center',
-                        gap: 8,
-                        overflowX: 'auto',
-                        scrollSnapType: 'x mandatory',
-                        padding: '2px 2px 4px',
-                        scrollbarWidth: 'none',
-                        msOverflowStyle: 'none',
-                        WebkitOverflowScrolling: 'touch',
-                      }
+                      display: 'flex',
+                      flexWrap: 'nowrap',
+                      alignItems: 'center',
+                      gap: 8,
+                      overflowX: 'auto',
+                      scrollSnapType: 'x mandatory',
+                      padding: '2px 2px 4px',
+                      scrollbarWidth: 'none',
+                      msOverflowStyle: 'none',
+                      WebkitOverflowScrolling: 'touch',
+                    }
                 }
                 className={
                   forceStaticCatalog
@@ -1342,9 +1344,8 @@ export default function TiendaCatalogSection({
                     <button
                       key={brandName}
                       type="button"
-                      className={`jasman-selectable-filter${
-                        active ? ' is-selected' : ''
-                      }`}
+                      className={`jasman-selectable-filter${active ? ' is-selected' : ''
+                        }`}
                       onClick={() => {
                         if (!isFullCatalogPage) {
                           navigateToStoreCatalog({ brand: brandName });
@@ -1359,12 +1360,12 @@ export default function TiendaCatalogSection({
                         ...(forceStaticCatalog
                           ? { minHeight: 68, padding: '10px 8px' }
                           : {
-                              flex: '0 0 112px',
-                              minWidth: 112,
-                              height: 52,
-                              padding: '8px 10px',
-                              scrollSnapAlign: 'start',
-                            }),
+                            flex: '0 0 112px',
+                            minWidth: 112,
+                            height: 52,
+                            padding: '8px 10px',
+                            scrollSnapAlign: 'start',
+                          }),
                         borderRadius: 16,
                         border: active
                           ? `1.5px solid ${C.red}`

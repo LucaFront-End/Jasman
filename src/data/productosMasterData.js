@@ -2376,5 +2376,83 @@ export const ALL_OFFICIAL_MENU_BRANDS = [
   'Barum',
 ];
 
+function normalizeMeasureSearchToken(raw) {
+  const compact = String(raw || '')
+    .toLowerCase()
+    .trim();
+  const match = compact.match(/(\d{3})[\s/-]*(\d{2})[\s/-]*r?(\d{2})/i);
+  if (match) {
+    return `${match[1]}/${match[2]}r${match[3]}`;
+  }
+  return '';
+}
+
+/**
+ * Ranks a catalog product against a search query:
+ *  0 = empty query
+ *  1 = matched in title / name / measure
+ *  2 = matched in secondary non-SKU metadata (brand, model, rim, category, vehicle types, compatible models)
+ *  3 = matched only when including SKU / reference
+ *  null = no match
+ */
+export function getProductSearchRank(product, rawQuery) {
+  const trimmed = String(rawQuery || '').trim();
+  if (!trimmed) return 0;
+
+  const lower = trimmed.toLowerCase();
+  const compactQuery = lower.replace(/\s+/g, '');
+  const normalizedMeasure = normalizeMeasureSearchToken(trimmed);
+  const tokens = lower.split(/\s+/).filter(Boolean);
+
+  const matchesField = (rawField) => {
+    if (!rawField) return false;
+    const fieldLower = String(rawField).toLowerCase();
+    const fieldCompact = fieldLower.replace(/\s+/g, '');
+    if (fieldCompact.includes(compactQuery)) return true;
+    if (normalizedMeasure && fieldCompact.includes(normalizedMeasure)) return true;
+    if (
+      tokens.length > 1 &&
+      tokens.every((tok) => fieldLower.includes(tok) || fieldCompact.includes(tok))
+    ) {
+      return true;
+    }
+    return false;
+  };
+
+  const titleAndMeasure = [
+    product?.cleanTitle,
+    product?.name,
+    product?.title,
+    product?.measure,
+  ]
+    .filter(Boolean)
+    .join(' ');
+  if (matchesField(titleAndMeasure)) return 1;
+
+  const vTypesText = Array.isArray(product?.vehicleTypes)
+    ? product.vehicleTypes.join(' ')
+    : product?.vehicleType || '';
+  const compatText = Array.isArray(product?.compatibleModels)
+    ? product.compatibleModels.join(' ')
+    : '';
+  const nonSkuMetadata = [
+    titleAndMeasure,
+    product?.brand,
+    product?.model,
+    product?.rim,
+    product?.category,
+    vTypesText,
+    compatText,
+  ]
+    .filter(Boolean)
+    .join(' ');
+  if (matchesField(nonSkuMetadata)) return 2;
+
+  const skuField = product?.reference ? `sku ${product.reference}` : '';
+  if (skuField && matchesField(`${nonSkuMetadata} ${skuField}`)) return 3;
+
+  return null;
+}
+
 
 
