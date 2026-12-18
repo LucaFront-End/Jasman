@@ -184,6 +184,8 @@ export default function TiendaCatalogSection({
   const vehicleCarouselRef = useRef(null);
   const measuresCarouselRef = useRef(null);
   const brandsCarouselRef = useRef(null);
+  const floatingMeasuresCarouselRef = useRef(null);
+  const floatingBrandsCarouselRef = useRef(null);
   const [showMobileCompressedBar, setShowMobileCompressedBar] = useState(false);
   const [mobileCompressedExpanded, setMobileCompressedExpanded] = useState(false);
 
@@ -427,15 +429,11 @@ export default function TiendaCatalogSection({
     let rafId = 0;
     const evaluateSticky = () => {
       rafId = 0;
-      if (window.innerWidth > 780) {
-        setShowMobileCompressedBar((prev) => (prev ? false : prev));
-        setMobileCompressedExpanded((prev) => (prev ? false : prev));
-        return;
-      }
       const cardEl = medidasCardRef.current;
       const secEl = sectionRef.current;
       if (!cardEl || !secEl) return;
-      const stickyTop = window.innerWidth <= 640 ? 64 : 68;
+      const stickyTop =
+        window.innerWidth <= 640 ? 64 : window.innerWidth <= 780 ? 68 : 74;
       const cardRect = cardEl.getBoundingClientRect();
       const secRect = secEl.getBoundingClientRect();
       const shouldShow = cardRect.bottom <= stickyTop && secRect.bottom > 180;
@@ -950,8 +948,8 @@ export default function TiendaCatalogSection({
           id="medidas-pedidas"
           ref={medidasCardRef}
           style={{
-            position: !filtersExpanded ? 'sticky' : 'relative',
-            top: !filtersExpanded ? 82 : 'auto',
+            position: 'relative',
+            top: 'auto',
             zIndex: 35,
             background: 'rgba(255, 255, 255, 0.96)',
             backdropFilter: 'blur(16px)',
@@ -1811,7 +1809,7 @@ export default function TiendaCatalogSection({
         )}
       </div>
 
-      {/* MOBILE FLOATING COMPRESSED STICKY FILTER BAR BELOW NAVBAR WHEN SCROLLING */}
+      {/* RESPONSIVE FLOATING COMPRESSED STICKY FILTER BAR BELOW NAVBAR WHEN SCROLLING (DESKTOP & MOBILE) */}
       {!forceStaticCatalog && !isHomePreview && showMobileCompressedBar && (
         <>
           {mobileCompressedExpanded && (
@@ -1821,25 +1819,25 @@ export default function TiendaCatalogSection({
               style={{
                 position: 'fixed',
                 inset: 0,
-                background: 'rgba(15, 20, 36, 0.18)',
+                background: 'rgba(15, 20, 36, 0.20)',
                 zIndex: 935,
               }}
-              className="catalog-mobile-sticky-backdrop"
+              className="catalog-floating-sticky-backdrop"
             />
           )}
-          <div className="catalog-mobile-sticky-bar">
+          <div className="catalog-floating-sticky-bar catalog-mobile-sticky-bar">
             <div
               style={{
                 background: 'rgba(255, 255, 255, 0.97)',
                 backdropFilter: 'saturate(180%) blur(20px)',
                 WebkitBackdropFilter: 'saturate(180%) blur(20px)',
-                borderRadius: 20,
+                borderRadius: 22,
                 border: '1px solid rgba(26, 31, 54, 0.10)',
-                boxShadow: '0 14px 36px rgba(15, 23, 42, 0.14)',
-                padding: '8px 10px',
+                boxShadow: '0 16px 42px rgba(15, 23, 42, 0.15)',
+                padding: '9px 12px',
               }}
             >
-              {/* 1-Row Compressed Bar: Quick Search + Filtros Pill */}
+              {/* 1-Row Compressed Bar: Search + Desktop Inline Selects + Filtros / Bajar filtros Pill */}
               <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                 <div style={{ position: 'relative', flex: 1, minWidth: 0 }}>
                   <Search
@@ -1903,27 +1901,190 @@ export default function TiendaCatalogSection({
                   )}
                 </div>
 
+                {/* Desktop Inline Selects + Counter + Sort */}
+                <div
+                  className="catalog-floating-desktop-only"
+                  style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0 }}
+                >
+                  <select
+                    aria-label="Filtrar por ancho"
+                    value={width}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setWidth(val);
+                      if (isFullCatalogPage) {
+                        navigateToStoreCatalog({ width: val }, { replace: true });
+                      }
+                    }}
+                    style={{
+                      padding: '8px 12px',
+                      borderRadius: 9999,
+                      border: '1px solid rgba(26, 31, 54, 0.08)',
+                      background: width !== 'Todos' ? C.navy : '#F5F5F7',
+                      color: width !== 'Todos' ? C.white : C.navy,
+                      fontFamily: F.heading,
+                      fontSize: 11.5,
+                      fontWeight: 700,
+                      outline: 'none',
+                      cursor: 'pointer',
+                    }}
+                  >
+                    {availableWidths.map((w) => (
+                      <option key={w} value={w} style={{ background: C.white, color: C.navy }}>
+                        {w === 'Todos' ? 'Ancho' : `Ancho ${w}`}
+                      </option>
+                    ))}
+                  </select>
+
+                  <select
+                    aria-label="Filtrar por perfil"
+                    value={profile}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setProfile(val);
+                      if (isFullCatalogPage) {
+                        navigateToStoreCatalog({ profile: val }, { replace: true });
+                      }
+                    }}
+                    style={{
+                      padding: '8px 12px',
+                      borderRadius: 9999,
+                      border: '1px solid rgba(26, 31, 54, 0.08)',
+                      background: profile !== 'Todos' ? C.navy : '#F5F5F7',
+                      color: profile !== 'Todos' ? C.white : C.navy,
+                      fontFamily: F.heading,
+                      fontSize: 11.5,
+                      fontWeight: 700,
+                      outline: 'none',
+                      cursor: 'pointer',
+                    }}
+                  >
+                    {availableProfiles.map((pr) => (
+                      <option key={pr} value={pr} style={{ background: C.white, color: C.navy }}>
+                        {pr === 'Todos' ? 'Perfil' : `Perfil ${pr}`}
+                      </option>
+                    ))}
+                  </select>
+
+                  <select
+                    aria-label="Filtrar por rin"
+                    value={rim}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setRim(val);
+                      if (isFullCatalogPage) {
+                        navigateToStoreCatalog({ rim: val }, { replace: true });
+                      }
+                    }}
+                    style={{
+                      padding: '8px 12px',
+                      borderRadius: 9999,
+                      border: '1px solid rgba(26, 31, 54, 0.08)',
+                      background: rim !== 'Todos' ? C.navy : '#F5F5F7',
+                      color: rim !== 'Todos' ? C.white : C.navy,
+                      fontFamily: F.heading,
+                      fontSize: 11.5,
+                      fontWeight: 700,
+                      outline: 'none',
+                      cursor: 'pointer',
+                    }}
+                  >
+                    {availableRims.map((r) => (
+                      <option key={r} value={r} style={{ background: C.white, color: C.navy }}>
+                        {r === 'Todos' ? 'Rin' : `Rin ${r}`}
+                      </option>
+                    ))}
+                  </select>
+
+                  {activeFilterCount > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        resetFilters();
+                        if (isFullCatalogPage) {
+                          navigate('/llantas/catalogo', { replace: true });
+                        }
+                      }}
+                      style={{
+                        padding: '8px 11px',
+                        borderRadius: 9999,
+                        border: 'none',
+                        background: 'rgba(196,30,36,0.08)',
+                        color: C.red,
+                        fontFamily: F.heading,
+                        fontSize: 11,
+                        fontWeight: 800,
+                        cursor: 'pointer',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: 4,
+                      }}
+                    >
+                      <RotateCcw size={11} /> Limpiar
+                    </button>
+                  )}
+
+                  <span
+                    style={{
+                      fontFamily: F.body,
+                      fontSize: 12,
+                      color: '#64748B',
+                      whiteSpace: 'nowrap',
+                      padding: '0 4px',
+                    }}
+                  >
+                    <strong style={{ color: C.navy }}>{filteredProducts.length}</strong> modelos
+                  </span>
+
+                  <select
+                    aria-label="Ordenar resultados"
+                    value={sortBy}
+                    onChange={(e) => setSortBy(e.target.value)}
+                    style={{
+                      padding: '8px 12px',
+                      borderRadius: 9999,
+                      border: '1px solid rgba(26, 31, 54, 0.08)',
+                      background: '#F5F5F7',
+                      color: C.navy,
+                      fontFamily: F.heading,
+                      fontSize: 11.5,
+                      fontWeight: 700,
+                      outline: 'none',
+                      cursor: 'pointer',
+                    }}
+                  >
+                    <option value="featured">Destacados</option>
+                    <option value="price-asc">Menor precio</option>
+                    <option value="price-desc">Mayor precio</option>
+                    <option value="stock-desc">Mayor stock</option>
+                  </select>
+                </div>
+
                 <button
                   type="button"
                   onClick={() => setMobileCompressedExpanded((prev) => !prev)}
                   style={{
                     flexShrink: 0,
-                    padding: '8px 12px',
+                    padding: '8px 13px',
                     borderRadius: 9999,
                     border: 'none',
                     background: mobileCompressedExpanded ? C.red : C.navy,
                     color: '#FFFFFF',
                     fontFamily: F.heading,
-                    fontSize: 11,
+                    fontSize: 11.5,
                     fontWeight: 800,
                     display: 'inline-flex',
                     alignItems: 'center',
                     gap: 5,
                     cursor: 'pointer',
+                    whiteSpace: 'nowrap',
                   }}
                 >
                   <SlidersHorizontal size={12} />
-                  <span>Filtros</span>
+                  <span className="catalog-floating-desktop-label">
+                    {mobileCompressedExpanded ? 'Subir filtros' : 'Bajar filtros'}
+                  </span>
+                  <span className="catalog-floating-mobile-label">Filtros</span>
                   {activeFilterCount > 0 && (
                     <span
                       style={{
@@ -1951,22 +2112,23 @@ export default function TiendaCatalogSection({
                 </button>
               </div>
 
-              {/* Expandable Compact Filter Tray */}
+              {/* Expandable In-Place Floating Discovery Tray */}
               {mobileCompressedExpanded && (
                 <div
                   style={{
-                    marginTop: 10,
-                    paddingTop: 10,
+                    marginTop: 12,
+                    paddingTop: 12,
                     borderTop: '1px solid rgba(26, 31, 54, 0.08)',
                     display: 'flex',
                     flexDirection: 'column',
-                    gap: 10,
-                    maxHeight: 'calc(100vh - 150px)',
+                    gap: 12,
+                    maxHeight: 'calc(100vh - 132px)',
                     overflowY: 'auto',
                   }}
                 >
-                  {/* Compact 2x2 Ancho / Perfil / Rin / Ordenar */}
+                  {/* Compact 2x2 Ancho / Perfil / Rin / Ordenar (Mobile & Tablet <= 960px) */}
                   <div
+                    className="catalog-floating-mobile-only"
                     style={{
                       display: 'grid',
                       gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
@@ -2079,122 +2241,292 @@ export default function TiendaCatalogSection({
                     </select>
                   </div>
 
-                  {/* Single-Row Quick Measures */}
-                  <div>
-                    <div
-                      style={{
-                        fontFamily: F.heading,
-                        fontSize: 9.5,
-                        fontWeight: 800,
-                        letterSpacing: '0.14em',
-                        textTransform: 'uppercase',
-                        color: '#64748B',
-                        marginBottom: 5,
-                      }}
-                    >
-                      Medidas más pedidas
-                    </div>
-                    <div className="catalog-measures-carousel-row" style={{ display: 'flex', flexWrap: 'nowrap', gap: 6, overflowX: 'auto', paddingBottom: 2 }}>
-                      {sliderMeasures.map((m) => {
-                        const isSelected =
-                          searchQuery.replace(/\s+/g, '').toUpperCase() === m.raw.toUpperCase();
-                        return (
-                          <button
-                            key={m.raw}
-                            type="button"
-                            onClick={() => {
-                              const nextMeasure = isSelected ? '' : m.raw;
-                              setSearchQuery(nextMeasure);
-                              if (isFullCatalogPage) {
-                                navigateToStoreCatalog({ measure: nextMeasure }, { replace: true });
-                              }
-                            }}
+                  {/* Single-Row Discovery Carousels: Medidas + Marcas */}
+                  <div
+                    className="catalog-unified-discovery-grid"
+                    style={{
+                      display: 'grid',
+                      gridTemplateColumns: '1.15fr 1fr',
+                      gap: 20,
+                      alignItems: 'start',
+                    }}
+                  >
+                    {/* Column 1: Single-Row Quick Measures Carousel */}
+                    <div style={{ minWidth: 0 }}>
+                      <div
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          gap: 8,
+                          marginBottom: 8,
+                        }}
+                      >
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                          <span style={{ width: 12, height: 2, background: C.red, borderRadius: 2 }} />
+                          <span
                             style={{
-                              flex: '0 0 auto',
-                              whiteSpace: 'nowrap',
-                              padding: '6px 11px',
-                              borderRadius: 9999,
-                              border: isSelected
-                                ? `1.5px solid ${C.red}`
-                                : '1px solid rgba(26, 31, 54, 0.12)',
-                              background: isSelected ? '#FFF5F5' : '#FFFFFF',
                               fontFamily: F.heading,
-                              fontSize: 11,
+                              fontSize: 10,
                               fontWeight: 800,
-                              cursor: 'pointer',
-                              display: 'inline-flex',
-                              alignItems: 'center',
-                              gap: 4,
+                              letterSpacing: '0.14em',
+                              textTransform: 'uppercase',
+                              color: '#64748B',
                             }}
                           >
-                            <span style={{ color: C.navy }}>{m.prefix}</span>
-                            <span style={{ color: C.red, fontWeight: 900 }}>{m.rim}</span>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-
-                  {/* Single-Row Quick Brands */}
-                  <div>
-                    <div
-                      style={{
-                        fontFamily: F.heading,
-                        fontSize: 9.5,
-                        fontWeight: 800,
-                        letterSpacing: '0.14em',
-                        textTransform: 'uppercase',
-                        color: '#64748B',
-                        marginBottom: 5,
-                      }}
-                    >
-                      Marcas
-                    </div>
-                    <div className="catalog-brands-carousel-row" style={{ display: 'flex', flexWrap: 'nowrap', gap: 6, overflowX: 'auto', paddingBottom: 2 }}>
-                      {sliderBrands.map((brandName) => {
-                        const meta = BRAND_META[brandName];
-                        const active = brand === brandName;
-                        return (
+                            Medidas más pedidas
+                          </span>
+                        </div>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
                           <button
-                            key={brandName}
                             type="button"
-                            onClick={() => {
-                              const nextBrand = active ? 'Todas' : brandName;
-                              setBrand(nextBrand);
-                              if (isFullCatalogPage) {
-                                navigateToStoreCatalog({ brand: nextBrand }, { replace: true });
-                              }
-                            }}
-                            title={brandName}
+                            aria-label="Medidas anteriores"
+                            onClick={() =>
+                              floatingMeasuresCarouselRef.current?.scrollBy({
+                                left: -240,
+                                behavior: 'smooth',
+                              })
+                            }
                             style={{
-                              flex: '0 0 92px',
-                              minWidth: 92,
-                              height: 38,
-                              padding: '6px 8px',
-                              borderRadius: 12,
-                              border: active
-                                ? `1.5px solid ${C.red}`
-                                : '1px solid rgba(26, 31, 54, 0.10)',
-                              background: active ? '#FFF5F5' : '#FFFFFF',
-                              display: 'flex',
+                              width: 24,
+                              height: 24,
+                              borderRadius: '50%',
+                              border: '1px solid rgba(26, 31, 54, 0.10)',
+                              background: '#FFFFFF',
+                              color: C.navy,
+                              display: 'inline-flex',
                               alignItems: 'center',
                               justifyContent: 'center',
                               cursor: 'pointer',
                             }}
                           >
-                            <img
-                              src={meta.logo}
-                              alt={brandName}
-                              style={{
-                                height: 15,
-                                maxWidth: '90%',
-                                width: 'auto',
-                                objectFit: 'contain',
-                              }}
-                            />
+                            <ChevronLeft size={13} />
                           </button>
-                        );
-                      })}
+                          <button
+                            type="button"
+                            aria-label="Siguientes medidas"
+                            onClick={() =>
+                              floatingMeasuresCarouselRef.current?.scrollBy({
+                                left: 240,
+                                behavior: 'smooth',
+                              })
+                            }
+                            style={{
+                              width: 24,
+                              height: 24,
+                              borderRadius: '50%',
+                              border: '1px solid rgba(26, 31, 54, 0.10)',
+                              background: '#FFFFFF',
+                              color: C.navy,
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                              cursor: 'pointer',
+                            }}
+                          >
+                            <ChevronRight size={13} />
+                          </button>
+                        </div>
+                      </div>
+                      <div
+                        ref={floatingMeasuresCarouselRef}
+                        className="catalog-measures-carousel-row"
+                        style={{
+                          display: 'flex',
+                          flexWrap: 'nowrap',
+                          gap: 8,
+                          overflowX: 'auto',
+                          scrollSnapType: 'x mandatory',
+                          scrollbarWidth: 'none',
+                          msOverflowStyle: 'none',
+                          paddingBottom: 2,
+                        }}
+                      >
+                        {sliderMeasures.map((m) => {
+                          const isSelected =
+                            searchQuery.replace(/\s+/g, '').toUpperCase() === m.raw.toUpperCase();
+                          return (
+                            <button
+                              key={m.raw}
+                              type="button"
+                              onClick={() => {
+                                const nextMeasure = isSelected ? '' : m.raw;
+                                setSearchQuery(nextMeasure);
+                                if (isFullCatalogPage) {
+                                  navigateToStoreCatalog({ measure: nextMeasure }, { replace: true });
+                                }
+                              }}
+                              style={{
+                                flex: '0 0 auto',
+                                whiteSpace: 'nowrap',
+                                scrollSnapAlign: 'start',
+                                padding: '8px 14px',
+                                borderRadius: 9999,
+                                border: isSelected
+                                  ? `1.5px solid ${C.red}`
+                                  : '1px solid rgba(26, 31, 54, 0.12)',
+                                background: isSelected ? '#FFF5F5' : '#FFFFFF',
+                                fontFamily: F.heading,
+                                fontSize: 12,
+                                fontWeight: 800,
+                                cursor: 'pointer',
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: 4,
+                              }}
+                            >
+                              <span style={{ color: C.navy }}>{m.prefix}</span>
+                              <span style={{ color: C.red, fontWeight: 900 }}>{m.rim}</span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    {/* Column 2: Single-Row Quick Brands Carousel */}
+                    <div
+                      className="catalog-brands-column"
+                      style={{
+                        minWidth: 0,
+                        paddingLeft: 20,
+                        borderLeft: '1px solid rgba(26, 31, 54, 0.06)',
+                      }}
+                    >
+                      <div
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          gap: 8,
+                          marginBottom: 8,
+                        }}
+                      >
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                          <span style={{ width: 12, height: 2, background: C.red, borderRadius: 2 }} />
+                          <span
+                            style={{
+                              fontFamily: F.heading,
+                              fontSize: 10,
+                              fontWeight: 800,
+                              letterSpacing: '0.14em',
+                              textTransform: 'uppercase',
+                              color: '#64748B',
+                            }}
+                          >
+                            Marcas más pedidas
+                          </span>
+                        </div>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+                          <button
+                            type="button"
+                            aria-label="Marcas anteriores"
+                            onClick={() =>
+                              floatingBrandsCarouselRef.current?.scrollBy({
+                                left: -240,
+                                behavior: 'smooth',
+                              })
+                            }
+                            style={{
+                              width: 24,
+                              height: 24,
+                              borderRadius: '50%',
+                              border: '1px solid rgba(26, 31, 54, 0.10)',
+                              background: '#FFFFFF',
+                              color: C.navy,
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                              cursor: 'pointer',
+                            }}
+                          >
+                            <ChevronLeft size={13} />
+                          </button>
+                          <button
+                            type="button"
+                            aria-label="Siguientes marcas"
+                            onClick={() =>
+                              floatingBrandsCarouselRef.current?.scrollBy({
+                                left: 240,
+                                behavior: 'smooth',
+                              })
+                            }
+                            style={{
+                              width: 24,
+                              height: 24,
+                              borderRadius: '50%',
+                              border: '1px solid rgba(26, 31, 54, 0.10)',
+                              background: '#FFFFFF',
+                              color: C.navy,
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                              cursor: 'pointer',
+                            }}
+                          >
+                            <ChevronRight size={13} />
+                          </button>
+                        </div>
+                      </div>
+                      <div
+                        ref={floatingBrandsCarouselRef}
+                        className="catalog-brands-carousel-row"
+                        style={{
+                          display: 'flex',
+                          flexWrap: 'nowrap',
+                          gap: 8,
+                          overflowX: 'auto',
+                          scrollSnapType: 'x mandatory',
+                          scrollbarWidth: 'none',
+                          msOverflowStyle: 'none',
+                          paddingBottom: 2,
+                        }}
+                      >
+                        {sliderBrands.map((brandName) => {
+                          const meta = BRAND_META[brandName];
+                          const active = brand === brandName;
+                          return (
+                            <button
+                              key={brandName}
+                              type="button"
+                              onClick={() => {
+                                const nextBrand = active ? 'Todas' : brandName;
+                                setBrand(nextBrand);
+                                if (isFullCatalogPage) {
+                                  navigateToStoreCatalog({ brand: nextBrand }, { replace: true });
+                                }
+                              }}
+                              title={brandName}
+                              style={{
+                                flex: '0 0 98px',
+                                minWidth: 98,
+                                scrollSnapAlign: 'start',
+                                height: 42,
+                                padding: '6px 8px',
+                                borderRadius: 12,
+                                border: active
+                                  ? `1.5px solid ${C.red}`
+                                  : '1px solid rgba(26, 31, 54, 0.10)',
+                                background: active ? '#FFF5F5' : '#FFFFFF',
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                                cursor: 'pointer',
+                              }}
+                            >
+                              <img
+                                src={meta.logo}
+                                alt={brandName}
+                                style={{
+                                  height: 17,
+                                  maxWidth: '90%',
+                                  width: 'auto',
+                                  objectFit: 'contain',
+                                }}
+                              />
+                            </button>
+                          );
+                        })}
+                      </div>
                     </div>
                   </div>
 
@@ -2205,7 +2537,7 @@ export default function TiendaCatalogSection({
                       alignItems: 'center',
                       justifyContent: 'space-between',
                       gap: 8,
-                      paddingTop: 6,
+                      paddingTop: 8,
                       borderTop: '1px solid rgba(26, 31, 54, 0.06)',
                     }}
                   >
@@ -2271,9 +2603,42 @@ export default function TiendaCatalogSection({
         .catalog-brands-carousel-row::-webkit-scrollbar {
           display: none;
         }
-        .catalog-mobile-sticky-bar,
-        .catalog-mobile-sticky-backdrop {
+        .catalog-floating-sticky-bar {
+          display: block;
+          position: fixed;
+          top: 74px;
+          left: 24px;
+          right: 24px;
+          max-width: 1212px;
+          margin: 0 auto;
+          z-index: 940;
+        }
+        .catalog-floating-sticky-backdrop {
+          display: block;
+        }
+        .catalog-floating-desktop-only {
+          display: flex !important;
+        }
+        .catalog-floating-mobile-only {
+          display: none !important;
+        }
+        .catalog-floating-desktop-label {
+          display: inline;
+        }
+        .catalog-floating-mobile-label {
           display: none;
+        }
+        @media (max-width: 960px) {
+          .catalog-floating-desktop-only,
+          .catalog-floating-desktop-label {
+            display: none !important;
+          }
+          .catalog-floating-mobile-only {
+            display: grid !important;
+          }
+          .catalog-floating-mobile-label {
+            display: inline !important;
+          }
         }
         @media (min-width: 981px) {
           .catalog-bottom-filter-row,
@@ -2377,16 +2742,11 @@ export default function TiendaCatalogSection({
           .catalog-brands-tile-grid {
             grid-template-columns: repeat(3, 1fr) !important;
           }
-          .catalog-mobile-sticky-bar {
-            display: block !important;
-            position: fixed;
+          .catalog-floating-sticky-bar {
             top: 68px;
             left: 12px;
             right: 12px;
-            z-index: 940;
-          }
-          .catalog-mobile-sticky-backdrop {
-            display: block !important;
+            max-width: none;
           }
           .tienda-bento-product-grid {
             grid-template-columns: 1fr !important;
@@ -2394,7 +2754,7 @@ export default function TiendaCatalogSection({
           }
         }
         @media (max-width: 640px) {
-          .catalog-mobile-sticky-bar {
+          .catalog-floating-sticky-bar {
             top: 64px !important;
           }
         }
