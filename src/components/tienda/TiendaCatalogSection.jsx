@@ -224,9 +224,9 @@ export default function TiendaCatalogSection({
     if (externalBrand) setBrand(externalBrand);
   }
 
-  // Scroll smoothly to catalog when arriving at /landing-tienda-preview with filter query params or hash
+  // Scroll smoothly to catalog when arriving at /llantas/catalogo with filter query params or hash (skip in-page filter updates)
   useEffect(() => {
-    if (isHomePreview) return;
+    if (isHomePreview || location.state?.inPageFilter) return;
     const hasFilterQuery =
       location.search.includes('brand=') ||
       location.search.includes('measure=') ||
@@ -246,7 +246,7 @@ export default function TiendaCatalogSection({
       }, 120);
       return () => clearTimeout(timer);
     }
-  }, [isHomePreview, location.search, location.hash, id]);
+  }, [isHomePreview, location.search, location.hash, location.state, id]);
 
   // Helper to navigate to the dedicated Catalog page (/landing-tienda-preview/catalogo) with active filters
   const navigateToStoreCatalog = useCallback(
@@ -270,7 +270,10 @@ export default function TiendaCatalogSection({
 
       const queryString = params.toString();
       const targetUrl = `/llantas/catalogo${queryString ? `?${queryString}` : ''}`;
-      navigate(targetUrl, { replace });
+      navigate(targetUrl, {
+        replace,
+        state: replace ? { inPageFilter: true } : undefined,
+      });
     },
     [brand, searchQuery, vehicleType, carModel, rim, width, profile, navigate]
   );
