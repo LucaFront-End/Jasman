@@ -1894,20 +1894,32 @@ export function normalizeWixStoreProduct(wixItem, index = 0) {
         ? Math.max(localMatch?.quantity || 10, 4)
         : 0;
 
-  const hasUploadedWixMedia =
-    Boolean(wixItem.mainMedia) &&
-    !String(wixItem.mainMedia).includes('missing-media');
+  const isRealWixMedia = (raw) => {
+    if (!raw || typeof raw !== 'string') return false;
+    const lower = raw.toLowerCase();
+    if (lower.includes('missing-media') || lower.includes('placeholder')) return false;
+    return Boolean(formatWixImageUrl(raw, null));
+  };
 
-  const wixGalleryUrls = Array.isArray(wixItem.mediaItems)
-    ? wixItem.mediaItems
-      .map((m) => formatWixImageUrl(m?.src, null))
-      .filter((url) => url && !url.includes('missing-media'))
-    : [];
-
-  if (hasUploadedWixMedia && wixGalleryUrls.length === 0) {
-    const primaryWixUrl = formatWixImageUrl(wixItem.mainMedia, null);
-    if (primaryWixUrl) wixGalleryUrls.push(primaryWixUrl);
+  const wixGalleryUrls = [];
+  if (isRealWixMedia(wixItem.mainMedia)) {
+    const mainUrl = formatWixImageUrl(wixItem.mainMedia, null);
+    if (mainUrl) wixGalleryUrls.push(mainUrl);
   }
+  if (Array.isArray(wixItem.mediaItems)) {
+    for (const m of wixItem.mediaItems) {
+      if (m && typeof m === 'object' && m.type && String(m.type).toLowerCase() !== 'image') {
+        continue;
+      }
+      const rawSrc = typeof m === 'string' ? m : m?.src || m?.url || '';
+      if (!isRealWixMedia(rawSrc)) continue;
+      const url = formatWixImageUrl(rawSrc, null);
+      if (url && !wixGalleryUrls.includes(url)) {
+        wixGalleryUrls.push(url);
+      }
+    }
+  }
+  const hasUploadedWixMedia = wixGalleryUrls.length > 0;
 
   // Keep existing numeric ID for flagship/static items so existing URLs (/producto/539, /producto/572, etc.) never break
   const resolvedId = localMatch
@@ -1943,19 +1955,21 @@ export function normalizeWixStoreProduct(wixItem, index = 0) {
     STATIC_PRODUCTOS_MASTER.find((p) => p.id === fallbackStaticId) ||
     STATIC_PRODUCTOS_MASTER[0];
 
-  const useCutoutFirst = Boolean(localMatch) || !hasUploadedWixMedia;
-  const cutoutImage = localMatch
-    ? `/images/tires/tire-${localMatch.id}.png`
-    : hasUploadedWixMedia
-      ? wixGalleryUrls[0]
-      : BRAND_CUTOUT_FALLBACKS[brand] || `/images/tires/tire-${fallbackStaticItem.id}.png`;
+  const sampleCutoutImage =
+    BRAND_CUTOUT_FALLBACKS[brand] ||
+    (localMatch
+      ? `/images/tires/tire-${localMatch.id}.png`
+      : `/images/tires/tire-${fallbackStaticItem.id}.png`);
 
-  const images =
-    wixGalleryUrls.length > 0
-      ? localMatch
-        ? [...new Set([...wixGalleryUrls, ...localMatch.images])]
-        : wixGalleryUrls
+  const sampleGalleryImages =
+    localMatch && Array.isArray(localMatch.images) && localMatch.images.length > 0
+      ? localMatch.images
       : fallbackStaticItem.images;
+
+  const isPngUrl = (u) => /\.png(?:$|[?#])/i.test(String(u || ''));
+  const useCutoutFirst = hasUploadedWixMedia ? isPngUrl(wixGalleryUrls[0]) : true;
+  const cutoutImage = hasUploadedWixMedia ? wixGalleryUrls[0] : sampleCutoutImage;
+  const images = hasUploadedWixMedia ? wixGalleryUrls : sampleGalleryImages;
 
   const parsed = parseTireSpecs({
     id: resolvedId,
@@ -1978,6 +1992,8 @@ export function normalizeWixStoreProduct(wixItem, index = 0) {
     images,
     hasPngCutout: useCutoutFirst,
     cutoutImage,
+    sampleFallbackImage: sampleCutoutImage,
+    sampleFallbackImages: sampleGalleryImages,
     hasUploadedWixMedia,
     customExcerpt: wixDetails.excerpt || undefined,
     wixBenefits: wixDetails.benefits,

@@ -359,23 +359,31 @@ export default function ProductoPreviewPage() {
     (hasWixSale ? Math.max(0, (regularPrice - basePrice) * qty) : 0) +
     selectionVolumeDiscount;
 
-  // Build gallery: first image prefers the transparent PNG cutout, followed by all CSV/Wix angles
+  // Build gallery: use real uploaded Wix photos exclusively when available; fallback to samples only when missing
   const galleryImages = useMemo(() => {
     const isPngAsset = (src) => /\.png(?:$|[?#])/i.test(String(src || ''));
     const rawList =
       product.images && product.images.length > 0
         ? product.images
         : [product.primaryImage];
+    const sampleFallback =
+      product.sampleFallbackImage || '/images/service-tires.png';
     return rawList.map((url, idx) => {
-      const resolvedUrl = idx === 0 && product.hasPngCutout ? product.cutoutImage : url;
+      const useSampleCutout =
+        !product.hasUploadedWixMedia && idx === 0 && product.hasPngCutout;
+      const resolvedUrl = useSampleCutout ? product.cutoutImage : url;
       return {
         url: resolvedUrl,
-        fallbackUrl: url,
-        isCutout: (idx === 0 && product.hasPngCutout) || isPngAsset(resolvedUrl),
+        fallbackUrl: resolvedUrl !== url ? url : sampleFallback,
+        isCutout: useSampleCutout || isPngAsset(resolvedUrl),
         label:
           idx === 0
-            ? 'Vista 3/4'
-            : `Vista ${String(idx + 1).padStart(2, '0')}`,
+            ? product.hasUploadedWixMedia
+              ? 'Foto 01'
+              : 'Vista 3/4'
+            : product.hasUploadedWixMedia
+              ? `Foto ${String(idx + 1).padStart(2, '0')}`
+              : `Vista ${String(idx + 1).padStart(2, '0')}`,
         originalIdx: idx,
       };
     });
@@ -409,7 +417,9 @@ export default function ProductoPreviewPage() {
     return () => window.cancelAnimationFrame(rafId);
   }, [isContinuousThumbs, product.id]);
 
-  const activeSlide = galleryImages[selectedImageIdx] || galleryImages[0];
+  const safeSelectedIdx =
+    selectedImageIdx < galleryImages.length ? selectedImageIdx : 0;
+  const activeSlide = galleryImages[safeSelectedIdx] || galleryImages[0];
 
   const whatsappMessage = `SW- Hola, quisiera información / asesoría sobre esta llanta en Jasman Tienda:\n• Producto: ${product.cleanTitle}\n• Marca: ${product.brand}\n• Medida: ${product.measure || 'Oficial'}\n• SKU: ${product.reference}\n• Cantidad: ${qty} ${qty === 1 ? 'pieza' : 'piezas'}${basePrice > 0 ? `\n• Precio: ${formatMXN(unitEffectivePrice)} c/u (Con IVA)` : ''}`;
   const whatsappAdvisorUrl = `https://api.whatsapp.com/send/?phone=5215510024945&text=${encodeURIComponent(
@@ -431,12 +441,12 @@ export default function ProductoPreviewPage() {
   };
 
   const nextImage = () => {
-    setSelectedImageIdx((prev) => (prev + 1) % galleryImages.length);
+    setSelectedImageIdx(() => (safeSelectedIdx + 1) % galleryImages.length);
   };
 
   const prevImage = () => {
     setSelectedImageIdx(
-      (prev) => (prev - 1 + galleryImages.length) % galleryImages.length
+      () => (safeSelectedIdx - 1 + galleryImages.length) % galleryImages.length
     );
   };
 
@@ -748,7 +758,7 @@ export default function ProductoPreviewPage() {
                           letterSpacing: '0.08em',
                         }}
                       >
-                        {String(selectedImageIdx + 1).padStart(2, '0')} /{' '}
+                        {String(safeSelectedIdx + 1).padStart(2, '0')} /{' '}
                         {String(galleryImages.length).padStart(2, '0')}
                       </span>
                     )}
@@ -846,15 +856,23 @@ export default function ProductoPreviewPage() {
                     }}
                   >
                     <img
-                      key={`${product.id}-${selectedImageIdx}`}
+                      key={`${product.id}-${safeSelectedIdx}`}
                       className="jasman-pdp-main-tire-img"
                       src={activeSlide.url}
                       alt={product.cleanTitle}
                       onError={(e) => {
-                        if (e.currentTarget.src !== activeSlide.fallbackUrl) {
-                          e.currentTarget.src = activeSlide.fallbackUrl;
+                        const imgEl = e.currentTarget;
+                        if (imgEl.dataset.fbStep === '1') return;
+                        if (
+                          !imgEl.dataset.fbStep &&
+                          activeSlide.fallbackUrl &&
+                          imgEl.src !== activeSlide.fallbackUrl
+                        ) {
+                          imgEl.dataset.fbStep = '0';
+                          imgEl.src = activeSlide.fallbackUrl;
                         } else {
-                          e.currentTarget.src = '/images/service-tires.png';
+                          imgEl.dataset.fbStep = '1';
+                          imgEl.src = '/images/service-tires.png';
                         }
                       }}
                       style={{
@@ -1088,7 +1106,7 @@ export default function ProductoPreviewPage() {
                   >
                     {loopGalleryImages.map((imgItem, renderIdx) => {
                       const realIdx = imgItem.originalIdx ?? renderIdx;
-                      const isActive = realIdx === selectedImageIdx;
+                      const isActive = realIdx === safeSelectedIdx;
                       return (
                         <button
                           key={`${realIdx}-${renderIdx}`}
@@ -1133,7 +1151,10 @@ export default function ProductoPreviewPage() {
                               src={imgItem.url}
                               alt={`${product.cleanTitle} ${imgItem.label}`}
                               onError={(e) => {
-                                e.currentTarget.src = imgItem.fallbackUrl;
+                                const imgEl = e.currentTarget;
+                                if (imgEl.dataset.fb === '1') return;
+                                imgEl.dataset.fb = '1';
+                                imgEl.src = imgItem.fallbackUrl || '/images/service-tires.png';
                               }}
                               style={{
                                 width: 48,

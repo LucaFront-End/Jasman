@@ -182,7 +182,7 @@ function ExpressDealCard({ product }) {
 
   const brandMeta = BRAND_META[product.brand];
   const imgSrc = imgErr
-    ? '/images/service-tires.png'
+    ? product.sampleFallbackImage || '/images/service-tires.png'
     : product.hasPngCutout
       ? product.cutoutImage
       : product.primaryImage;
@@ -467,7 +467,7 @@ function FreeShippingLandscapeCard({ product }) {
   const effectivePrice = coupon ? basePrice * 0.9 : basePrice;
   const brandMeta = BRAND_META[product.brand];
   const imgSrc = imgErr
-    ? '/images/service-tires.png'
+    ? product.sampleFallbackImage || '/images/service-tires.png'
     : product.hasPngCutout
       ? product.cutoutImage
       : product.primaryImage;
@@ -747,7 +747,7 @@ function RecommendedSpotlightCard({ product }) {
   const effectivePrice = coupon ? basePrice * 0.9 : basePrice;
   const brandMeta = BRAND_META[product.brand];
   const imgSrc = imgErr
-    ? '/images/service-tires.png'
+    ? product.sampleFallbackImage || '/images/service-tires.png'
     : product.hasPngCutout
       ? product.cutoutImage
       : product.primaryImage;

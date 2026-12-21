@@ -15,6 +15,14 @@ export default function TiendaProductCard({
 }) {
   const [addedFeedback, setAddedFeedback] = useState(false);
   const [imgError, setImgError] = useState(false);
+  const preferredImg = product.hasPngCutout
+    ? product.cutoutImage
+    : product.primaryImage;
+  const [prevPreferredImg, setPrevPreferredImg] = useState(preferredImg);
+  if (preferredImg !== prevPreferredImg) {
+    setPrevPreferredImg(preferredImg);
+    setImgError(false);
+  }
   const { addToCart, coupon } = useTiendaState();
   const { tilt, onMouseMove, onMouseLeave } = useAppleTilt(featured ? 3.5 : 4.5);
 
@@ -31,13 +39,11 @@ export default function TiendaProductCard({
   const discountedPrice = coupon && basePrice > 0 ? basePrice * 0.9 : null;
   const brandMeta = BRAND_META[product.brand];
 
-  // Always show the 3/4 view
+  // Always show the 3/4 view (preferring real Wix photo when available, sample fallback on error)
   const isCutoutActive = product.hasPngCutout && !imgError;
   const displayImg = imgError
-    ? '/images/service-tires.png'
-    : isCutoutActive
-    ? product.cutoutImage
-    : product.primaryImage;
+    ? product.sampleFallbackImage || '/images/service-tires.png'
+    : preferredImg;
 
   // 2-COLUMN EDITORIAL SPOTLIGHT CARD (breaks grid monotony)
   if (featured && !compact) {

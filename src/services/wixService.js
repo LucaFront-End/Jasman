@@ -142,12 +142,17 @@ async function withPublicWixClient(operation) {
  */
 export function formatWixImageUrl(wixUri, fallbackUrl = '/images/promo-landing-banner.jpg') {
   if (!wixUri || typeof wixUri !== 'string') return fallbackUrl;
-  if (wixUri.startsWith('http://') || wixUri.startsWith('https://') || wixUri.startsWith('/')) {
-    return wixUri;
+  const trimmed = wixUri.trim();
+  const lower = trimmed.toLowerCase();
+  if (!trimmed || lower.includes('missing-media') || lower.includes('placeholder')) {
+    return fallbackUrl;
+  }
+  if (trimmed.startsWith('http://') || trimmed.startsWith('https://') || trimmed.startsWith('/')) {
+    return trimmed;
   }
 
   // Pattern: wix:image://v1/{fileName}/{originalFilename}#originWidth=...
-  const match = wixUri.match(/wix:image:\/\/v1\/([^/]+)/);
+  const match = trimmed.match(/wix:image:\/\/v1\/([^/#?]+)/i);
   if (match && match[1]) {
     return `https://static.wixstatic.com/media/${match[1]}`;
   }
@@ -2110,7 +2115,7 @@ export async function saveWixTiendaOrder(orderRecord) {
  * WIX STORES PRODUCTS CATALOG INTEGRATION ("Stores/Products")
  * ============================================================================ */
 
-const WIX_PRODUCTS_SESSION_KEY = 'jasman_wix_store_products_cache_v2';
+const WIX_PRODUCTS_SESSION_KEY = 'jasman_wix_store_products_cache_v3';
 let wixProductsMemoryCache = null;
 let wixProductsFetchPromise = null;
 

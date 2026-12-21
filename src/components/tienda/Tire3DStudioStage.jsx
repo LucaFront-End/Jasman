@@ -154,7 +154,16 @@ export default function Tire3DStudioStage({
             src={activeImgSrc}
             alt={product.cleanTitle}
             onError={(e) => {
-              e.currentTarget.src = product.primaryImage;
+              const imgEl = e.currentTarget;
+              if (imgEl.dataset.fallbackApplied === '1') return;
+              const fallback =
+                product.sampleFallbackImage ||
+                product.primaryImage ||
+                '/images/service-tires.png';
+              if (imgEl.src !== fallback) {
+                imgEl.dataset.fallbackApplied = '1';
+                imgEl.src = fallback;
+              }
             }}
             style={{
               width: '100%',
