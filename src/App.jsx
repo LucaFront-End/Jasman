@@ -212,9 +212,11 @@ export default function App() {
           <Route path="/politica-de-devoluciones" element={<LegalPage policyKey="refund" />} />
           <Route path="/reembolsos" element={<LegalPage policyKey="refund" />} />
           <Route path="/devoluciones" element={<LegalPage policyKey="refund" />} />
+          <Route path="/devoluciones-y-garantias" element={<LegalPage policyKey="refund" />} />
           <Route path="/garantias" element={<LegalPage policyKey="refund" />} />
           <Route path="/politica-de-envios" element={<LegalPage policyKey="shipping" />} />
           <Route path="/politica-de-envio" element={<LegalPage policyKey="shipping" />} />
+          <Route path="/politicadeenvios" element={<LegalPage policyKey="shipping" />} />
           <Route path="/envios" element={<LegalPage policyKey="shipping" />} />
           <Route path="/politicas" element={<LegalPage policyKey="privacy" />} />
           <Route path="/legal/:slug" element={<LegalPage />} />

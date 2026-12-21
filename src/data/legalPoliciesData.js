@@ -7,7 +7,7 @@
 export const LEGAL_POLICIES_CONFIG = {
   privacy: {
     key: 'privacy',
-    collection: 'AvisoDePrivacidad',
+    collection: 'Avisodeprivacidad',
     path: '/aviso-de-privacidad',
     aliasPaths: [
       '/politica-de-privacidad',
@@ -25,7 +25,7 @@ export const LEGAL_POLICIES_CONFIG = {
   },
   terms: {
     key: 'terms',
-    collection: 'TerminosYCondiciones',
+    collection: 'politicas',
     path: '/terminos-y-condiciones',
     aliasPaths: [
       '/terminos',
@@ -44,13 +44,14 @@ export const LEGAL_POLICIES_CONFIG = {
   },
   refund: {
     key: 'refund',
-    collection: 'PoliticaDeReembolsos',
+    collection: 'Devoluciones',
     path: '/politica-de-reembolso',
     aliasPaths: [
       '/politica-de-reembolsos',
       '/politica-de-devoluciones',
       '/reembolsos',
       '/devoluciones',
+      '/devoluciones-y-garantias',
       '/garantias',
       '/legal/reembolsos',
       '/politicas/reembolsos',
@@ -64,10 +65,11 @@ export const LEGAL_POLICIES_CONFIG = {
   },
   shipping: {
     key: 'shipping',
-    collection: 'PoliticaDeEnvios',
+    collection: 'Politicadeenvios',
     path: '/politica-de-envios',
     aliasPaths: [
       '/politica-de-envio',
+      '/politicadeenvios',
       '/envios',
       '/legal/envios',
       '/politicas/envios',
@@ -83,6 +85,12 @@ export const LEGAL_POLICIES_CONFIG = {
 
 export const DEFAULT_LEGAL_SUBTITLE =
   'Jasman Automotriz · Más de 60 años y +80 sucursales en México brindando transparencia, seguridad y garantía por escrito.';
+
+export const DEDICATED_POLICY_COLLECTIONS = [
+  { key: 'privacy', collectionId: 'Avisodeprivacidad', slug: 'aviso-de-privacidad', orden: 1 },
+  { key: 'refund', collectionId: 'Devoluciones', slug: 'politica-de-reembolso', orden: 3 },
+  { key: 'shipping', collectionId: 'Politicadeenvios', slug: 'politica-de-envios', orden: 4 },
+];
 
 export const DEFAULT_LEGAL_CONTENT = {
   // ─── 1. AVISO DE PRIVACIDAD ──────────────────────────────────────────────

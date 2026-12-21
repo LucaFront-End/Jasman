@@ -20,7 +20,10 @@ import { items } from '@wix/data';
 import { servicios, paquetes } from '../src/data/serviciosData.js';
 import { sucursales as staticSucursales } from '../src/data/sucursalesData.js';
 import { vacantes as staticVacantes } from '../src/data/vacantesData.js';
-import { LEGAL_POLICIES_CONFIG } from '../src/data/legalPoliciesData.js';
+import {
+  LEGAL_POLICIES_CONFIG,
+  DEDICATED_POLICY_COLLECTIONS,
+} from '../src/data/legalPoliciesData.js';
 import {
   CANONICAL_ORIGIN,
   DEFAULT_OG_IMAGE,
@@ -120,12 +123,16 @@ async function main() {
   const templatePath = path.join(DIST_DIR, 'index.html');
   const templateHtml = await fs.readFile(templatePath, 'utf8');
 
-  const [wixProducts, wixPolicies, wixSucursales, wixVacantes] = await Promise.all([
-    fetchWixCollectionAll('Stores/Products', 100, 15, 18000),
-    fetchWixCollectionAll('politicas', 50, 2, 10000),
-    fetchWixCollectionAll('Sucursales', 100, 4, 10000),
-    fetchWixCollectionAll('Vacantes', 50, 2, 10000),
-  ]);
+  const [wixProducts, wixPolicies, wixSucursales, wixVacantes, ...dedicatedPolicyLists] =
+    await Promise.all([
+      fetchWixCollectionAll('Stores/Products', 100, 15, 18000),
+      fetchWixCollectionAll('politicas', 50, 2, 10000),
+      fetchWixCollectionAll('Sucursales', 100, 4, 10000),
+      fetchWixCollectionAll('Vacantes', 50, 2, 10000),
+      ...DEDICATED_POLICY_COLLECTIONS.map((spec) =>
+        fetchWixCollectionAll(spec.collectionId, 20, 1, 10000)
+      ),
+    ]);
 
   const pagesToWrite = [];
   const queuedRoutes = new Set();
@@ -163,19 +170,38 @@ async function main() {
     if (coreKey && LEGAL_POLICIES_CONFIG[coreKey]) {
       const cfg = LEGAL_POLICIES_CONFIG[coreKey];
       livePolicyOverrides.set(cfg.path, {
-        title: String(data.metaTitle || data.tituloSeo || '').trim() || cfg.metaTitle,
-        description: String(data.subtitulo || data.metadescripcion || '').trim() || cfg.metaDesc,
+        title: String(data.tituloSeo || data.metaTitle || '').trim() || cfg.metaTitle,
+        description:
+          String(data.metadescripcion || data.description || data.subtitulo || '').trim() ||
+          cfg.metaDesc,
       });
     } else {
       extraCmsPolicies.push({
         slug,
-        title: String(data.metaTitle || data.title || slug).trim(),
+        title: String(data.tituloSeo || data.metaTitle || data.title || slug).trim(),
         description:
-          String(data.subtitulo || '').trim() ||
+          String(data.metadescripcion || data.description || data.subtitulo || '').trim() ||
           `Consulta ${data.title || slug} oficial de JASMAN Automotriz en México.`,
       });
     }
   }
+
+  // Dedicated policy collections override unified `politicas` metadata when active
+  DEDICATED_POLICY_COLLECTIONS.forEach((spec, idx) => {
+    const rows = dedicatedPolicyLists[idx] || [];
+    const active = rows
+      .map((row) => (row?.data && typeof row.data === 'object' ? row.data : row))
+      .filter((d) => d && d.activo !== false && d.visible !== false);
+    if (!active.length) return;
+    const d = active[0];
+    const cfg = LEGAL_POLICIES_CONFIG[spec.key];
+    if (!cfg) return;
+    livePolicyOverrides.set(cfg.path, {
+      title: String(d.tituloSeo || d.metaTitle || '').trim() || cfg.metaTitle,
+      description:
+        String(d.metadescripcion || d.description || d.subtitulo || '').trim() || cfg.metaDesc,
+    });
+  });
 
   // 2. Corporate pages, store landings, aliases & private noindex utility pages
   const staticPaths = [

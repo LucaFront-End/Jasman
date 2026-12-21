@@ -12,9 +12,10 @@ import { createClient, OAuthStrategy } from '@wix/sdk';
 import { items } from '@wix/data';
 import {
   LEGAL_POLICIES_CONFIG,
+  DEDICATED_POLICY_COLLECTIONS,
   DEFAULT_LEGAL_CONTENT,
   DEFAULT_LEGAL_SUBTITLE,
-} from '../src/data/legalPoliciesData.js';
+} from '../data/legalPoliciesData.js';
 
 const WIX_API_BASE = 'https://www.wixapis.com';
 const WIX_CLIENT_ID = '5aabc542-16cf-44de-bedf-d8eb7ad08c46';
@@ -26,6 +27,8 @@ const REQUIRED_FIELDS = [
   { key: 'tag', displayName: 'Etiqueta Superior', type: 'TEXT' },
   { key: 'subtitulo', displayName: 'Subtítulo', type: 'TEXT' },
   { key: 'contenido', displayName: 'Contenido', type: 'RICH_TEXT' },
+  { key: 'tituloSeo', displayName: 'Título SEO', type: 'TEXT' },
+  { key: 'metadescripcion', displayName: 'Metadescripción SEO', type: 'TEXT' },
   { key: 'orden', displayName: 'Orden', type: 'NUMBER' },
   { key: 'activo', displayName: 'Visible en Web', type: 'BOOLEAN' },
 ];
@@ -130,13 +133,13 @@ async function wixRestFetch(path, apiKey, siteId, options = {}) {
   return data;
 }
 
-async function queryPoliticasRows(sdkClient, apiKey, siteId) {
+async function queryCollectionRows(collectionId, sdkClient, apiKey, siteId) {
   if (apiKey) {
     try {
       const restRes = await wixRestFetch('/wix-data/v2/items/query', apiKey, siteId, {
         method: 'POST',
         body: JSON.stringify({
-          dataCollectionId: POLITICAS_COLLECTION_ID,
+          dataCollectionId: collectionId,
           query: { paging: { limit: 50 } },
           consistentRead: true,
         }),
@@ -147,6 +150,7 @@ async function queryPoliticasRows(sdkClient, apiKey, siteId) {
         items: dataItems.map((entry) => ({
           ...(entry?.data || {}),
           _id: entry?.id || entry?.data?._id,
+          _collection: collectionId,
           _updatedDate: entry?.updatedDate || entry?.data?._updatedDate,
           _createdDate: entry?.createdDate || entry?.data?._createdDate,
         })),
@@ -157,10 +161,13 @@ async function queryPoliticasRows(sdkClient, apiKey, siteId) {
   }
 
   try {
-    const sdkRes = await sdkClient.items.query(POLITICAS_COLLECTION_ID).limit(50).find();
+    const sdkRes = await sdkClient.items.query(collectionId).limit(50).find();
     return {
       source: 'wix-sdk',
-      items: (sdkRes?.items || []).map((it) => it?.data || it),
+      items: (sdkRes?.items || []).map((it) => ({
+        ...(it?.data || it),
+        _collection: collectionId,
+      })),
     };
   } catch (err) {
     return {
@@ -169,6 +176,94 @@ async function queryPoliticasRows(sdkClient, apiKey, siteId) {
       error: err?.message || 'wix_query_failed',
     };
   }
+}
+
+function getRowTimestamp(row) {
+  const raw = row?._updatedDate || row?._createdDate;
+  if (!raw) return 0;
+  const iso = typeof raw === 'object' && raw.$date ? raw.$date : raw;
+  const ms = new Date(iso).getTime();
+  return Number.isFinite(ms) ? ms : 0;
+}
+
+function inferKeyFromRow(row) {
+  const slug = normalizeLookup(row?.slug || '');
+  const title = normalizeLookup(row?.title || '');
+  if (/privacidad|arco|datos/.test(slug) || /privacidad|arco|datos/.test(title)) return 'privacy';
+  if (/termino|condicion/.test(slug) || /termino|condicion/.test(title)) return 'terms';
+  if (/reembolso|devolucion|garantia/.test(slug) || /reembolso|devolucion|garantia/.test(title)) return 'refund';
+  if (/envio|entrega/.test(slug) || /envio|entrega/.test(title)) return 'shipping';
+  return '';
+}
+
+async function queryMergedPolicies(sdkClient, apiKey, siteId) {
+  const [dedicatedResults, unifiedResult] = await Promise.all([
+    Promise.all(
+      DEDICATED_POLICY_COLLECTIONS.map((spec) =>
+        queryCollectionRows(spec.collectionId, sdkClient, apiKey, siteId)
+      )
+    ),
+    queryCollectionRows(POLITICAS_COLLECTION_ID, sdkClient, apiKey, siteId),
+  ]);
+
+  const mergedByKey = new Map();
+  const dedicatedKeys = new Set();
+  const disabledKeys = new Set();
+  const sources = {};
+
+  DEDICATED_POLICY_COLLECTIONS.forEach((spec, idx) => {
+    const res = dedicatedResults[idx];
+    sources[spec.collectionId] = res.source;
+    if (!res.items.length) return;
+    const active = res.items
+      .filter((row) => row && row.activo !== false && row.visible !== false)
+      .sort((a, b) => getRowTimestamp(b) - getRowTimestamp(a));
+    if (!active.length) {
+      disabledKeys.add(spec.key);
+      return;
+    }
+    dedicatedKeys.add(spec.key);
+    mergedByKey.set(spec.key, {
+      ...active[0],
+      slug: active[0].slug || spec.slug,
+      orden: active[0].orden ?? spec.orden,
+      _collection: spec.collectionId,
+    });
+  });
+
+  sources[POLITICAS_COLLECTION_ID] = unifiedResult.source;
+  unifiedResult.items
+    .filter((row) => row && row.activo !== false && row.visible !== false)
+    .forEach((row) => {
+      const coreKey = inferKeyFromRow(row);
+      if (coreKey && disabledKeys.has(coreKey)) return;
+      const mapKey = coreKey || normalizeLookup(row.slug || row.title || row._id);
+      if (!mapKey) return;
+      if (dedicatedKeys.has(mapKey)) {
+        const existing = mergedByKey.get(mapKey);
+        if (existing && getRowTimestamp(row) > getRowTimestamp(existing)) {
+          mergedByKey.set(mapKey, row);
+        }
+        return;
+      }
+      if (!mergedByKey.has(mapKey)) {
+        mergedByKey.set(mapKey, row);
+      }
+    });
+
+  const activeItems = [...mergedByKey.values()].sort(
+    (a, b) => (Number(a.orden) || 999) - (Number(b.orden) || 999)
+  );
+
+  return {
+    source: Object.values(sources).includes('wix-rest')
+      ? 'wix-rest'
+      : Object.values(sources).includes('wix-sdk')
+        ? 'wix-sdk'
+        : 'error',
+    sources,
+    items: activeItems,
+  };
 }
 
 export default async function handler(req, res) {
@@ -186,18 +281,24 @@ export default async function handler(req, res) {
   const sdkClient = getSdkClient();
 
   if (req.method === 'GET') {
-    const queryResult = await queryPoliticasRows(sdkClient, apiKey, siteId);
-    const activeItems = queryResult.items
-      .filter((row) => row && row.activo !== false && row.visible !== false)
-      .sort((a, b) => (Number(a.orden) || 999) - (Number(b.orden) || 999));
+    const queryResult = await queryMergedPolicies(sdkClient, apiKey, siteId);
+    const activeItems = queryResult.items;
 
     const singleTarget = normalizeLookup(req.query?.policy || '');
     if (singleTarget) {
       const keyAlias = {
         privacy: 'aviso-de-privacidad',
+        privacidad: 'aviso-de-privacidad',
         terms: 'terminos-y-condiciones',
+        terminos: 'terminos-y-condiciones',
         refund: 'politica-de-reembolso',
+        reembolso: 'politica-de-reembolso',
+        reembolsos: 'politica-de-reembolso',
+        devoluciones: 'politica-de-reembolso',
+        'politica-de-devoluciones': 'politica-de-reembolso',
         shipping: 'politica-de-envios',
+        envios: 'politica-de-envios',
+        politicadeenvios: 'politica-de-envios',
       }[singleTarget] || singleTarget;
 
       const match = activeItems.find((it) => {
@@ -208,11 +309,15 @@ export default async function handler(req, res) {
 
       return res.status(200).json({
         ok: true,
-        collection: POLITICAS_COLLECTION_ID,
+        collections: [
+          ...DEDICATED_POLICY_COLLECTIONS.map((s) => s.collectionId),
+          POLITICAS_COLLECTION_ID,
+        ],
         source: queryResult.source,
+        sources: queryResult.sources,
         policy: {
           key: singleTarget,
-          collection: POLITICAS_COLLECTION_ID,
+          collection: match?._collection || POLITICAS_COLLECTION_ID,
           item: match || null,
         },
       });
@@ -220,8 +325,12 @@ export default async function handler(req, res) {
 
     return res.status(200).json({
       ok: true,
-      collection: POLITICAS_COLLECTION_ID,
+      collections: [
+        ...DEDICATED_POLICY_COLLECTIONS.map((s) => s.collectionId),
+        POLITICAS_COLLECTION_ID,
+      ],
       source: queryResult.source,
+      sources: queryResult.sources,
       count: activeItems.length,
       items: activeItems,
     });
@@ -241,31 +350,84 @@ export default async function handler(req, res) {
       return res.status(500).json({ ok: false, error: 'Missing WIX_API_KEY' });
     }
 
-    const colInfo = await wixRestFetch(
-      `/wix-data/v2/collections/${POLITICAS_COLLECTION_ID}`,
-      apiKey,
-      siteId
-    );
-    const existingKeys = new Set((colInfo?.collection?.fields || []).map((f) => f.key));
-    const addedFields = [];
+    const ensureCollectionFields = async (collectionId) => {
+      const colInfo = await wixRestFetch(
+        `/wix-data/v2/collections/${collectionId}`,
+        apiKey,
+        siteId
+      );
+      const existingKeys = new Set((colInfo?.collection?.fields || []).map((f) => f.key));
+      const added = [];
+      for (const field of REQUIRED_FIELDS) {
+        if (existingKeys.has(field.key)) continue;
+        await wixRestFetch('/wix-data/v2/collections/create-field', apiKey, siteId, {
+          method: 'POST',
+          body: JSON.stringify({ dataCollectionId: collectionId, field }),
+        });
+        added.push(field.key);
+      }
+      return added;
+    };
 
-    for (const field of REQUIRED_FIELDS) {
-      if (existingKeys.has(field.key)) continue;
-      await wixRestFetch('/wix-data/v2/collections/create-field', apiKey, siteId, {
+    const seedResults = [];
+
+    // 1. Seed dedicated collections (Avisodeprivacidad, Devoluciones, Politicadeenvios)
+    for (const spec of DEDICATED_POLICY_COLLECTIONS) {
+      const addedFields = await ensureCollectionFields(spec.collectionId);
+      const current = await queryCollectionRows(spec.collectionId, sdkClient, apiKey, siteId);
+      if (current.items.length > 0) {
+        seedResults.push({
+          collection: spec.collectionId,
+          slug: spec.slug,
+          addedFields,
+          status: 'already_populated',
+          id: current.items[0]._id,
+        });
+        continue;
+      }
+      const cfg = LEGAL_POLICIES_CONFIG[spec.key];
+      const data = {
+        title: cfg.label,
+        slug: spec.slug,
+        tag: cfg.tag,
+        subtitulo: DEFAULT_LEGAL_SUBTITLE,
+        description: cfg.metaDesc,
+        tituloSeo: cfg.metaTitle,
+        metadescripcion: cfg.metaDesc,
+        contenido: compactPolicyHtml(DEFAULT_LEGAL_CONTENT[spec.key] || ''),
+        orden: spec.orden,
+        activo: true,
+      };
+      const inserted = await wixRestFetch('/wix-data/v2/items', apiKey, siteId, {
         method: 'POST',
-        body: JSON.stringify({ dataCollectionId: POLITICAS_COLLECTION_ID, field }),
+        body: JSON.stringify({
+          dataCollectionId: spec.collectionId,
+          dataItem: { data },
+        }),
       });
-      addedFields.push(field.key);
+      seedResults.push({
+        collection: spec.collectionId,
+        slug: spec.slug,
+        addedFields,
+        status: 'seeded',
+        id: inserted?.dataItem?.id || null,
+      });
     }
 
-    const current = await queryPoliticasRows(sdkClient, apiKey, siteId);
-    const results = [];
+    // 2. Ensure unified `politicas` collection also keeps all 4 base rows if missing
+    const unifiedAddedFields = await ensureCollectionFields(POLITICAS_COLLECTION_ID);
+    const currentUnified = await queryCollectionRows(POLITICAS_COLLECTION_ID, sdkClient, apiKey, siteId);
 
     for (const rowSpec of SEED_ROWS) {
       const cfg = LEGAL_POLICIES_CONFIG[rowSpec.key];
-      const exists = current.items.find((it) => normalizeLookup(it.slug) === rowSpec.slug);
+      const exists = currentUnified.items.find((it) => normalizeLookup(it.slug) === rowSpec.slug);
       if (exists) {
-        results.push({ slug: rowSpec.slug, status: 'already_populated', id: exists._id });
+        seedResults.push({
+          collection: POLITICAS_COLLECTION_ID,
+          slug: rowSpec.slug,
+          status: 'already_populated',
+          id: exists._id,
+        });
         continue;
       }
 
@@ -275,6 +437,8 @@ export default async function handler(req, res) {
         tag: cfg.tag,
         subtitulo: DEFAULT_LEGAL_SUBTITLE,
         description: cfg.metaDesc,
+        tituloSeo: cfg.metaTitle,
+        metadescripcion: cfg.metaDesc,
         contenido: compactPolicyHtml(DEFAULT_LEGAL_CONTENT[rowSpec.key] || ''),
         orden: rowSpec.orden,
         activo: true,
@@ -287,7 +451,8 @@ export default async function handler(req, res) {
           dataItem: { data },
         }),
       });
-      results.push({
+      seedResults.push({
+        collection: POLITICAS_COLLECTION_ID,
         slug: rowSpec.slug,
         status: 'seeded',
         id: inserted?.dataItem?.id || null,
@@ -296,9 +461,12 @@ export default async function handler(req, res) {
 
     return res.status(200).json({
       ok: true,
-      collection: POLITICAS_COLLECTION_ID,
-      addedFields,
-      results,
+      collections: [
+        ...DEDICATED_POLICY_COLLECTIONS.map((s) => s.collectionId),
+        POLITICAS_COLLECTION_ID,
+      ],
+      unifiedAddedFields,
+      results: seedResults,
     });
   }
 

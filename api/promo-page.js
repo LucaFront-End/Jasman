@@ -502,8 +502,14 @@ export default async function handler(req, res) {
   // 3. Dynamic Policy fallback (/politicas/:slug, /legal/:slug)
   if (lowerPathname.startsWith('/politicas/') || lowerPathname.startsWith('/legal/')) {
     const reqSlug = slugifySegment(cleanPathname.split('/').pop() || '');
-    const cmsPolicies = await fetchWixCollectionSimple('politicas', 50, false);
-    const hit = cmsPolicies
+    const [cmsPolicies, cmsPriv, cmsRef, cmsShip] = await Promise.all([
+      fetchWixCollectionSimple('politicas', 50, false),
+      fetchWixCollectionSimple('Avisodeprivacidad', 20, false),
+      fetchWixCollectionSimple('Devoluciones', 20, false),
+      fetchWixCollectionSimple('Politicadeenvios', 20, false),
+    ]);
+    const allPolicyRows = [...cmsPriv, ...cmsRef, ...cmsShip, ...cmsPolicies];
+    const hit = allPolicyRows
       .map((row) => (row?.data && typeof row.data === 'object' ? row.data : row))
       .find(
         (d) =>
@@ -521,9 +527,11 @@ export default async function handler(req, res) {
     }
 
     const html = injectSeoIntoHtml(templateHtml, {
-      title: `${String(hit.metaTitle || hit.title || reqSlug).trim()} | JASMAN Automotriz`,
+      title:
+        String(hit.tituloSeo || hit.metaTitle || '').trim() ||
+        `${String(hit.title || reqSlug).trim()} | JASMAN Automotriz`,
       description:
-        String(hit.subtitulo || '').trim() ||
+        String(hit.metadescripcion || hit.description || hit.subtitulo || '').trim() ||
         `Consulta ${hit.title || reqSlug} oficial de JASMAN Automotriz en México.`,
       canonicalUrl: `${DEFAULT_ORIGIN}/politicas/${reqSlug}`,
       ogImage: DEFAULT_OG_IMAGE,

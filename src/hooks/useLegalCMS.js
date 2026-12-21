@@ -4,6 +4,7 @@ import { items } from '@wix/data';
 import { formatWixImageUrl, WIX_CLIENT_ID } from '../services/wixService';
 import {
   LEGAL_POLICIES_CONFIG,
+  DEDICATED_POLICY_COLLECTIONS,
   DEFAULT_LEGAL_CONTENT,
   DEFAULT_LEGAL_SUBTITLE,
 } from '../data/legalPoliciesData';
@@ -42,8 +43,16 @@ const CORE_ROOT_SLUGS = new Set([
   'aviso-de-privacidad',
   'terminos-y-condiciones',
   'politica-de-reembolso',
+  'politica-de-devoluciones',
   'politica-de-envios',
 ]);
+
+const DEFAULT_CORE_ORDER = {
+  privacy: 1,
+  terms: 2,
+  refund: 3,
+  shipping: 4,
+};
 
 const CONTENT_FIELD_KEYS = [
   'contenido',
@@ -143,7 +152,11 @@ function renderRicosNodes(nodes = []) {
 function formatPlainOrHtmlString(raw = '') {
   const trimmed = String(raw || '').trim();
   if (!trimmed) return '';
-  if (/<(h[1-6]|p|ul|ol|li|div|strong|br|section|article|blockquote)\b/i.test(trimmed)) {
+  if (
+    /<(h[1-6]|p|ul|ol|li|div|strong|br|section|article|blockquote|table|thead|tbody|tr|td|th|span|em|u|a)\b/i.test(
+      trimmed
+    )
+  ) {
     return trimmed;
   }
   return trimmed
@@ -168,6 +181,10 @@ const IGNORED_META_KEYS = new Set([
   'description',
   'descripcion',
   'descripcin',
+  'tituloSeo',
+  'metadescripcion',
+  'metadescripcin',
+  'metaTitle',
   'image',
   'imageAltText',
   'tag',
@@ -250,23 +267,31 @@ function buildDefaultPoliciesCatalog() {
   });
 }
 
-export function normalizePoliticasRow(rawItem, index = 0) {
+export function normalizePoliticasRow(rawItem, index = 0, options = {}) {
   if (!rawItem || typeof rawItem !== 'object') return null;
   const data = rawItem.data && typeof rawItem.data === 'object' ? rawItem.data : rawItem;
+  const {
+    forcedCoreKey = '',
+    defaultOrden = null,
+    sourceCollection = POLITICAS_COLLECTION_ID,
+  } = options;
 
   // Respect Wix CMS visibility toggle (`activo` / `visible`)
   if (data.activo === false || data.visible === false || data.oculto === true) {
     return null;
   }
 
-  const title = String(data.title || data.titulo || '').trim();
+  const rawTitle = String(data.title || data.titulo || '').trim();
+  const initialSlug = slugifyPolicy(data.slug || rawTitle);
+  const coreKey = forcedCoreKey || inferCoreKey(initialSlug, rawTitle);
+  const fallbackCfg = coreKey ? LEGAL_POLICIES_CONFIG[coreKey] : null;
+
+  const title = rawTitle || fallbackCfg?.label || '';
   if (!title) return null;
 
-  const slug = slugifyPolicy(data.slug || title);
+  const slug = slugifyPolicy(data.slug || fallbackCfg?.path || title);
   if (!slug) return null;
 
-  const coreKey = inferCoreKey(slug, title);
-  const fallbackCfg = coreKey ? LEGAL_POLICIES_CONFIG[coreKey] : null;
   const uniqueKey = coreKey || slug;
   const path = CORE_ROOT_SLUGS.has(slug)
     ? `/${slug}`
@@ -274,21 +299,29 @@ export function normalizePoliticasRow(rawItem, index = 0) {
       ? fallbackCfg.path
       : `/politicas/${slug}`;
 
+  const descFallbackHtml =
+    typeof data.description === 'string' && data.description.trim().length > 260
+      ? formatPlainOrHtmlString(data.description)
+      : '';
   const htmlContent =
     extractPolicyHtmlContent(data) ||
+    descFallbackHtml ||
     (coreKey ? DEFAULT_LEGAL_CONTENT[coreKey] || '' : '');
 
   const rawOrden = data.orden ?? data.order ?? data.posicion;
   const orden =
     rawOrden !== undefined && rawOrden !== null && rawOrden !== '' && Number.isFinite(Number(rawOrden))
       ? Number(rawOrden)
-      : 100 + index;
+      : defaultOrden ?? DEFAULT_CORE_ORDER[coreKey] ?? 100 + index;
 
   const createdIso = resolveDateIso(data._createdDate || rawItem.createdDate);
   const updatedIso = resolveDateIso(data._updatedDate || rawItem.updatedDate);
+  const createdTime = createdIso ? new Date(createdIso).getTime() : index;
+  const updatedTime = updatedIso ? new Date(updatedIso).getTime() : createdTime;
 
   return {
     id: data._id || rawItem.id || `cms-${slug}`,
+    collection: data._collection || sourceCollection,
     key: uniqueKey,
     coreKey: coreKey || 'custom',
     slug,
@@ -299,15 +332,23 @@ export function normalizePoliticasRow(rawItem, index = 0) {
     subtitle: String(
       data.subtitulo || data.subtitle || DEFAULT_LEGAL_SUBTITLE
     ).trim(),
-    metaTitle: `${title} | JASMAN Automotriz`,
+    metaTitle:
+      String(data.tituloSeo || data.metaTitle || '').trim() ||
+      `${title} | JASMAN Automotriz`,
     metaDesc: String(
-      data.description || data.descripcion || fallbackCfg?.metaDesc || DEFAULT_LEGAL_SUBTITLE
+      data.metadescripcion ||
+        data.metadescripcin ||
+        data.description ||
+        data.descripcion ||
+        fallbackCfg?.metaDesc ||
+        DEFAULT_LEGAL_SUBTITLE
     ).trim(),
     heroImage: data.image ? formatWixImageUrl(data.image, '') : '',
     heroImageAlt: String(data.imageAltText || title).trim(),
     content: htmlContent,
     orden,
-    createdTime: createdIso ? new Date(createdIso).getTime() : index,
+    createdTime,
+    updatedTime,
     lastUpdated: updatedIso || createdIso || fallbackCfg?.lastUpdated || '2026-11-27',
     isLive: true,
   };
@@ -333,21 +374,87 @@ export async function refreshLivePoliticasCatalog() {
   if (inflightCatalogPromise) return inflightCatalogPromise;
 
   inflightCatalogPromise = (async () => {
-    let rawList = [];
+    const mergedMap = new Map();
+    const dedicatedKeys = new Set();
+    const disabledCoreKeys = new Set();
+    let totalFetchedRows = 0;
 
-    // 1. Direct query to Wix CMS `politicas` with a fresh stateless client (always reflects latest published edits)
+    // 1. Direct parallel query to dedicated collections + unified `politicas` via fresh stateless Wix SDK client
     try {
       const client = createFreshPublicDataClient();
-      const res = await client.items.query(POLITICAS_COLLECTION_ID).limit(50).find();
-      if (Array.isArray(res?.items) && res.items.length > 0) {
-        rawList = res.items;
+      const [dedicatedResults, unifiedResult] = await Promise.all([
+        Promise.allSettled(
+          DEDICATED_POLICY_COLLECTIONS.map((spec) =>
+            client.items.query(spec.collectionId).limit(20).find()
+          )
+        ),
+        Promise.allSettled([
+          client.items.query(POLITICAS_COLLECTION_ID).limit(50).find(),
+        ]).then((arr) => arr[0]),
+      ]);
+
+      DEDICATED_POLICY_COLLECTIONS.forEach((spec, idx) => {
+        const res = dedicatedResults[idx];
+        if (res.status !== 'fulfilled') return;
+        const rows = Array.isArray(res.value?.items) ? res.value.items : [];
+        if (rows.length === 0) return;
+        totalFetchedRows += rows.length;
+
+        const normalizedRows = rows
+          .map((item, rIdx) =>
+            normalizePoliticasRow(item, rIdx, {
+              forcedCoreKey: spec.key,
+              defaultOrden: spec.orden,
+              sourceCollection: spec.collectionId,
+            })
+          )
+          .filter(Boolean)
+          .sort((a, b) => b.updatedTime - a.updatedTime);
+
+        if (normalizedRows.length === 0) {
+          disabledCoreKeys.add(spec.key);
+          return;
+        }
+
+        dedicatedKeys.add(spec.key);
+        mergedMap.set(spec.key, normalizedRows[0]);
+      });
+
+      if (unifiedResult.status === 'fulfilled') {
+        const rows = Array.isArray(unifiedResult.value?.items)
+          ? unifiedResult.value.items
+          : [];
+        totalFetchedRows += rows.length;
+
+        rows.forEach((item, idx) => {
+          const normalized = normalizePoliticasRow(item, idx, {
+            sourceCollection: POLITICAS_COLLECTION_ID,
+          });
+          if (!normalized) return;
+          if (disabledCoreKeys.has(normalized.coreKey)) return;
+
+          const mapKey = normalized.key;
+          if (dedicatedKeys.has(mapKey)) {
+            const existingDedicated = mergedMap.get(mapKey);
+            if (
+              existingDedicated &&
+              normalized.updatedTime > existingDedicated.updatedTime
+            ) {
+              mergedMap.set(mapKey, normalized);
+            }
+            return;
+          }
+          if (!mergedMap.has(mapKey)) {
+            mergedMap.set(mapKey, normalized);
+          }
+        });
       }
     } catch {
       // Fall through to serverless API
     }
 
     // 2. Fallback to serverless `/api/legal-policies` (uses WIX_API_KEY + consistentRead)
-    if (rawList.length === 0) {
+    if (totalFetchedRows === 0) {
       try {
         const apiRes = await fetch(`/api/legal-policies?t=${Date.now()}`, {
           cache: 'no-store',
@@ -355,8 +462,16 @@ export async function refreshLivePoliticasCatalog() {
         const ct = apiRes.headers.get('content-type') || '';
         if (apiRes.ok && ct.includes('application/json')) {
           const json = await apiRes.json();
-          if (Array.isArray(json?.items) && json.items.length > 0) {
-            rawList = json.items;
+          const apiItems = Array.isArray(json?.items) ? json.items : [];
+          if (apiItems.length > 0) {
+            apiItems.forEach((item, idx) => {
+              const normalized = normalizePoliticasRow(item, idx, {
+                sourceCollection: item._collection || POLITICAS_COLLECTION_ID,
+              });
+              if (normalized && !mergedMap.has(normalized.key)) {
+                mergedMap.set(normalized.key, normalized);
+              }
+            });
           }
         }
       } catch {
@@ -364,19 +479,23 @@ export async function refreshLivePoliticasCatalog() {
       }
     }
 
-    if (rawList.length > 0) {
-      const normalized = rawList
-        .map((item, idx) => normalizePoliticasRow(item, idx))
-        .filter(Boolean)
-        .sort((a, b) => {
-          if (a.orden !== b.orden) return a.orden - b.orden;
-          return a.createdTime - b.createdTime;
-        });
-
-      if (normalized.length > 0) {
-        notifySubscribers(normalized);
-        return normalized;
+    if (mergedMap.size > 0) {
+      // Ensure core policies missing from partial errors still have local fallback (unless explicitly disabled)
+      for (const fallbackItem of buildDefaultPoliciesCatalog()) {
+        if (
+          !mergedMap.has(fallbackItem.key) &&
+          !disabledCoreKeys.has(fallbackItem.key)
+        ) {
+          mergedMap.set(fallbackItem.key, fallbackItem);
+        }
       }
+
+      const finalCatalog = [...mergedMap.values()].sort((a, b) => {
+        if (a.orden !== b.orden) return a.orden - b.orden;
+        return a.createdTime - b.createdTime;
+      });
+      notifySubscribers(finalCatalog);
+      return finalCatalog;
     }
 
     const fallback = liveCatalogSnapshot || buildDefaultPoliciesCatalog();
