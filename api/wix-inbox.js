@@ -207,6 +207,16 @@ async function resolveOrCreateWixContact(apiKey, { nombre, correo, telefono, cp 
   return createdData?.contact?.id || null;
 }
 
+function isInternalFormSummaryText(rawText = '') {
+  const text = String(rawText || '').trim();
+  if (!text) return false;
+  return (
+    /^📋\s*\*/u.test(text) ||
+    text.includes('• Folio de Registro:') ||
+    /^Datos de chat:/i.test(text)
+  );
+}
+
 function extractWixMessageText(msg) {
   if (!msg?.content) return '';
   if (Array.isArray(msg.content?.basic?.items) && msg.content.basic.items.length > 0) {
@@ -216,17 +226,16 @@ function extractWixMessageText(msg) {
     if (texts.length > 0) return texts.join('\n');
   }
   if (msg.content?.minimal?.text) return msg.content.minimal.text;
-  if (msg.content?.previewText && !msg.content?.form) return msg.content.previewText;
   return '';
 }
 
 function normalizeWixInboxMessages(rawMessages = []) {
   return [...rawMessages]
     .reverse()
-    .filter((m) => !m?.content?.form)
+    .filter((m) => !m?.content?.form && m?.visibility !== 'BUSINESS')
     .map((m) => {
       const text = extractWixMessageText(m);
-      if (!text) return null;
+      if (!text || isInternalFormSummaryText(text)) return null;
       return {
         id: m._id || `wix-${m.sequence || Date.now()}`,
         role:
@@ -345,7 +354,7 @@ async function readCmsFallbackMessages(cmsThreadId) {
         });
       }
     }
-    return history;
+    return history.filter((m) => !isInternalFormSummaryText(m?.text));
   } catch {
     return [];
   }
@@ -491,27 +500,34 @@ export default async function handler(req, res) {
           if (conversationId) {
             mode = 'wix_inbox_live';
 
-            // Send structured lead form into Wix Inbox with notifications enabled & customer sender
+            // Send structured lead form into Wix Inbox as business-only visibility so customer doesn't see metadata dump
             const leadFormTitle = pagina.startsWith('/llantas')
               ? 'Datos del Cliente · Tienda Jasman'
               : 'Datos del Cliente · Jasman Automotriz';
+            const leadFormContent = {
+              previewText: `Datos de chat: ${nombre} · ${telefono}${cp ? ` · C.P. ${cp}` : ''}`,
+              form: {
+                title: leadFormTitle,
+                description: `Origen: ${pagina}`,
+                fields: [
+                  { name: 'Nombre', value: nombre },
+                  { name: 'WhatsApp / Teléfono', value: telefono },
+                  ...(cp ? [{ name: 'Código Postal (C.P.)', value: cp }] : []),
+                  { name: 'Correo electrónico', value: correo },
+                ],
+              },
+            };
             await sendParticipantInboxMessage(inboxClient, conversationId, {
               direction: 'PARTICIPANT_TO_BUSINESS',
-              visibility: 'BUSINESS_AND_PARTICIPANT',
-              content: {
-                previewText: `Datos de chat: ${nombre} · ${telefono}${cp ? ` · C.P. ${cp}` : ''}`,
-                form: {
-                  title: leadFormTitle,
-                  description: `Origen: ${pagina}`,
-                  fields: [
-                    { name: 'Nombre', value: nombre },
-                    { name: 'WhatsApp / Teléfono', value: telefono },
-                    ...(cp ? [{ name: 'Código Postal (C.P.)', value: cp }] : []),
-                    { name: 'Correo electrónico', value: correo },
-                  ],
-                },
-              },
-            }).catch(() => {});
+              visibility: 'BUSINESS',
+              content: leadFormContent,
+            }).catch(() =>
+              sendParticipantInboxMessage(inboxClient, conversationId, {
+                direction: 'PARTICIPANT_TO_BUSINESS',
+                visibility: 'BUSINESS_AND_PARTICIPANT',
+                content: leadFormContent,
+              }).catch(() => {})
+            );
 
             if (initialMessage) {
               await sendParticipantInboxMessage(inboxClient, conversationId, {
@@ -644,30 +660,38 @@ export default async function handler(req, res) {
       const summaryText = summaryLines.join('\n').slice(0, 1800);
 
       if (fieldsList.length > 0) {
+        const formPayloadContent = {
+          previewText: `${seccion}: ${nombre}`.slice(0, 120),
+          form: {
+            title: asunto.slice(0, 100),
+            description: `Origen: ${pagina}${folio ? ` · Folio: ${folio}` : ''}`,
+            fields: fieldsList.slice(0, 20),
+          },
+        };
         await sendParticipantInboxMessage(inboxClient, conversationId, {
           direction: 'PARTICIPANT_TO_BUSINESS',
-          visibility: 'BUSINESS_AND_PARTICIPANT',
-          content: {
-            previewText: `${seccion}: ${nombre}`.slice(0, 120),
-            form: {
-              title: asunto.slice(0, 100),
-              description: `Origen: ${pagina}${folio ? ` · Folio: ${folio}` : ''}`,
-              fields: fieldsList.slice(0, 20),
-            },
-          },
-        }).catch(() => {});
+          visibility: 'BUSINESS',
+          content: formPayloadContent,
+        }).catch(() =>
+          sendParticipantInboxMessage(inboxClient, conversationId, {
+            direction: 'PARTICIPANT_TO_BUSINESS',
+            visibility: 'BUSINESS_AND_PARTICIPANT',
+            content: formPayloadContent,
+          }).catch(() => {})
+        );
       }
 
+      // Send plain-text summary strictly with BUSINESS visibility so only Wix Inbox collaborators see it (never the customer)
       await sendParticipantInboxMessage(inboxClient, conversationId, {
         direction: 'PARTICIPANT_TO_BUSINESS',
-        visibility: 'BUSINESS_AND_PARTICIPANT',
+        visibility: 'BUSINESS',
         content: {
           previewText: summaryText.slice(0, 120),
           basic: {
             items: [{ text: summaryText }],
           },
         },
-      });
+      }).catch(() => {});
 
       return res.status(200).json({
         ok: true,

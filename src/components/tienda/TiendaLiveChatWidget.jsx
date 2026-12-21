@@ -53,6 +53,16 @@ function buildMeasureQuickPreview(userText, catalogProducts) {
   return `Mientras nuestro asesor de Wix Inbox revisa tu mensaje, encontramos ${matches.length} opciones en stock para ${normalized}:\n${top}`;
 }
 
+function isInternalLeadSummaryMessage(rawText = '') {
+  const text = String(rawText || '').trim();
+  if (!text) return false;
+  return (
+    /^📋\s*\*/u.test(text) ||
+    text.includes('• Folio de Registro:') ||
+    /^Datos de chat:/i.test(text)
+  );
+}
+
 function loadSavedSession() {
   if (typeof window === 'undefined') return null;
   try {
@@ -125,7 +135,7 @@ export default function TiendaLiveChatWidget({
       const mapById = new Map();
 
       for (const sm of serverList) {
-        if (sm && sm.id && sm.text) {
+        if (sm && sm.id && sm.text && !isInternalLeadSummaryMessage(sm.text)) {
           mapById.set(sm.id, sm);
         }
       }
