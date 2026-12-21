@@ -15,7 +15,7 @@ import {
   DEDICATED_POLICY_COLLECTIONS,
   DEFAULT_LEGAL_CONTENT,
   DEFAULT_LEGAL_SUBTITLE,
-} from '../data/legalPoliciesData.js';
+} from '../src/data/legalPoliciesData.js';
 
 const WIX_API_BASE = 'https://www.wixapis.com';
 const WIX_CLIENT_ID = '5aabc542-16cf-44de-bedf-d8eb7ad08c46';
