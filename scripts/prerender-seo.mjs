@@ -301,7 +301,7 @@ async function main() {
       city: data.ciudad || data.city || 'México',
       state: data.estado || data.state || '',
       address: data.direccion || data.address || '',
-      phone: data.telefono || data.phone || '',
+      phone: String(data.nmeroDeTelfono || data.telefono || data.phone || '').trim(),
       cp: data.cp || '',
     });
   }

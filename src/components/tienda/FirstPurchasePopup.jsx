@@ -32,6 +32,7 @@ export default function FirstPurchasePopup({ autoOpen = true }) {
 
   const [nombre, setNombre] = useState(user?.nombre || '');
   const [telefono, setTelefono] = useState(user?.telefono || '');
+  const [cp, setCp] = useState(user?.cp || user?.codigoPostal || '');
   const [correo, setCorreo] = useState(user?.correo || '');
   const [errors, setErrors] = useState({});
   const [submitting, setSubmitting] = useState(false);
@@ -84,6 +85,11 @@ export default function FirstPurchasePopup({ autoOpen = true }) {
       nextErrs.telefono = 'Ingresa un número de 10 dígitos.';
     }
 
+    const cleanCp = cp.replace(/\D/g, '');
+    if (cleanCp.length !== 5) {
+      nextErrs.cp = 'Ingresa un C.P. de 5 dígitos.';
+    }
+
     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
     if (!emailRegex.test(correo.trim())) {
       nextErrs.correo = 'Ingresa un correo válido.';
@@ -98,6 +104,7 @@ export default function FirstPurchasePopup({ autoOpen = true }) {
     if (submitting || !validate()) return;
 
     const cleanPhone = telefono.replace(/\D/g, '');
+    const cleanCp = cp.replace(/\D/g, '').slice(0, 5);
     const cleanName = nombre.trim();
     const cleanEmail = correo.trim().toLowerCase();
 
@@ -112,6 +119,7 @@ export default function FirstPurchasePopup({ autoOpen = true }) {
         body: JSON.stringify({
           nombre: cleanName,
           telefono: cleanPhone,
+          cp: cleanCp,
           correo: cleanEmail,
           origen: 'Popup 10% Primera Compra — Tienda de Llantas',
         }),
@@ -137,6 +145,7 @@ export default function FirstPurchasePopup({ autoOpen = true }) {
     const record = {
       nombre: cleanName,
       telefono: cleanPhone,
+      cp: cleanCp,
       correo: cleanEmail,
       couponCode: generatedCouponCode,
       createdAt: new Date().toISOString(),
@@ -162,14 +171,18 @@ export default function FirstPurchasePopup({ autoOpen = true }) {
       saveUser({
         nombre: cleanName,
         telefono: cleanPhone,
+        cp: cleanCp,
+        codigoPostal: cleanCp,
         correo: cleanEmail,
         createdAt: record.createdAt,
       });
-    } else if (!user.telefono || !user.nombre) {
+    } else if (!user.telefono || !user.nombre || !user.cp) {
       saveUser({
         ...user,
         nombre: user.nombre || cleanName,
         telefono: user.telefono || cleanPhone,
+        cp: user.cp || cleanCp,
+        codigoPostal: user.codigoPostal || cleanCp,
       });
     }
 
@@ -551,56 +564,120 @@ export default function FirstPurchasePopup({ autoOpen = true }) {
                 )}
               </div>
 
-              <div>
-                <label
-                  style={{
-                    display: 'block',
-                    fontFamily: F.heading,
-                    fontSize: 11,
-                    fontWeight: 700,
-                    textTransform: 'uppercase',
-                    letterSpacing: '0.08em',
-                    color: C.gray,
-                    marginBottom: 6,
-                  }}
-                >
-                  Teléfono (10 dígitos)
-                </label>
-                <input
-                  type="tel"
-                  maxLength={10}
-                  placeholder="55 1234 5678"
-                  value={telefono}
-                  onChange={(e) => {
-                    setTelefono(e.target.value.replace(/\D/g, ''));
-                    if (errors.telefono) setErrors((p) => ({ ...p, telefono: null }));
-                  }}
-                  style={{
-                    width: '100%',
-                    padding: '13px 14px',
-                    borderRadius: 10,
-                    border: `1px solid ${errors.telefono ? C.red : C.border}`,
-                    fontFamily: F.body,
-                    fontSize: 14,
-                    color: C.navy,
-                    outline: 'none',
-                    background: '#FAFAFC',
-                  }}
-                />
-                {errors.telefono && (
-                  <span
+              <div
+                style={{
+                  display: 'grid',
+                  gridTemplateColumns: 'minmax(0, 1.35fr) minmax(0, 0.85fr)',
+                  gap: 12,
+                  alignItems: 'start',
+                }}
+              >
+                <div>
+                  <label
                     style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: 4,
+                      display: 'block',
+                      fontFamily: F.heading,
                       fontSize: 11,
-                      color: C.red,
-                      marginTop: 4,
+                      fontWeight: 700,
+                      textTransform: 'uppercase',
+                      letterSpacing: '0.08em',
+                      color: C.gray,
+                      marginBottom: 6,
                     }}
                   >
-                    <AlertCircle size={12} /> {errors.telefono}
-                  </span>
-                )}
+                    Teléfono (10 dígitos)
+                  </label>
+                  <input
+                    type="tel"
+                    maxLength={10}
+                    placeholder="55 1234 5678"
+                    value={telefono}
+                    onChange={(e) => {
+                      setTelefono(e.target.value.replace(/\D/g, ''));
+                      if (errors.telefono) setErrors((p) => ({ ...p, telefono: null }));
+                    }}
+                    style={{
+                      width: '100%',
+                      padding: '13px 14px',
+                      borderRadius: 10,
+                      border: `1px solid ${errors.telefono ? C.red : C.border}`,
+                      fontFamily: F.body,
+                      fontSize: 14,
+                      color: C.navy,
+                      outline: 'none',
+                      background: '#FAFAFC',
+                      boxSizing: 'border-box',
+                    }}
+                  />
+                  {errors.telefono && (
+                    <span
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: 4,
+                        fontSize: 11,
+                        color: C.red,
+                        marginTop: 4,
+                      }}
+                    >
+                      <AlertCircle size={12} /> {errors.telefono}
+                    </span>
+                  )}
+                </div>
+
+                <div>
+                  <label
+                    style={{
+                      display: 'block',
+                      fontFamily: F.heading,
+                      fontSize: 11,
+                      fontWeight: 700,
+                      textTransform: 'uppercase',
+                      letterSpacing: '0.08em',
+                      color: C.gray,
+                      marginBottom: 6,
+                    }}
+                  >
+                    C.P. (5 dígitos)
+                  </label>
+                  <input
+                    type="tel"
+                    inputMode="numeric"
+                    maxLength={5}
+                    placeholder="Ej. 11320"
+                    value={cp}
+                    onChange={(e) => {
+                      setCp(e.target.value.replace(/\D/g, '').slice(0, 5));
+                      if (errors.cp) setErrors((p) => ({ ...p, cp: null }));
+                    }}
+                    style={{
+                      width: '100%',
+                      padding: '13px 14px',
+                      borderRadius: 10,
+                      border: `1px solid ${errors.cp ? C.red : C.border}`,
+                      fontFamily: F.body,
+                      fontSize: 14,
+                      color: C.navy,
+                      outline: 'none',
+                      background: '#FAFAFC',
+                      boxSizing: 'border-box',
+                    }}
+                  />
+                  {errors.cp && (
+                    <span
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: 4,
+                        fontSize: 11,
+                        color: C.red,
+                        marginTop: 4,
+                      }}
+                    >
+                      <AlertCircle size={12} /> {errors.cp}
+                    </span>
+                  )}
+                </div>
               </div>
 
               <div>

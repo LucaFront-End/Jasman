@@ -15,6 +15,7 @@ const WIX_CLIENT_ID =
   '5aabc542-16cf-44de-bedf-d8eb7ad08c46';
 
 const CONTACTO_COLLECTION = 'Contactoweb';
+const CONTACT_CP_EXTENDED_FIELD_KEY = 'custom.codigo-postal-c-p-kdoiyhbgmansflnfn';
 
 function getApiKey() {
   return (
@@ -112,6 +113,90 @@ async function sendParticipantInboxMessage(inboxClient, conversationId, messageP
   }
 }
 
+async function syncWixContactPostalCode(apiKey, contactId, { cp, telefono } = {}) {
+  const cleanCp = String(cp || '').replace(/\D/g, '').slice(0, 5);
+  if (!apiKey || !contactId || cleanCp.length !== 5) return;
+
+  const headers = {
+    Authorization: apiKey,
+    'wix-site-id': WIX_SITE_ID,
+    'Content-Type': 'application/json',
+  };
+
+  try {
+    const getRes = await fetch(
+      `https://www.wixapis.com/contacts/v4/contacts/${contactId}`,
+      { headers }
+    );
+    if (!getRes.ok) return;
+    const getJson = await getRes.json();
+    const contact = getJson?.contact;
+    if (!contact?.id || contact.revision === undefined) return;
+
+    const existingAddrs = Array.isArray(contact.info?.addresses?.items)
+      ? contact.info.addresses.items
+      : [];
+    const hasExactCp = existingAddrs.some(
+      (a) => String(a?.address?.postalCode || '').trim() === cleanCp
+    );
+    const prevExtItems = contact.info?.extendedFields?.items || {};
+    const hasExactExtCp = prevExtItems[CONTACT_CP_EXTENDED_FIELD_KEY] === cleanCp;
+    if (hasExactCp && hasExactExtCp) return;
+
+    const preservedAddrs = existingAddrs
+      .filter((a) => a?.address && String(a.address.postalCode || '').trim() !== cleanCp)
+      .map(({ tag, address }) => ({ ...(tag ? { tag } : {}), address }));
+
+    const nextAddrs = [
+      ...preservedAddrs,
+      { tag: 'HOME', address: { country: 'MX', postalCode: cleanCp } },
+    ];
+
+    const cleanPhone = String(telefono || '').replace(/\D/g, '');
+    const existingPhones = Array.isArray(contact.info?.phones?.items)
+      ? contact.info.phones.items
+      : [];
+    const needsPhone =
+      cleanPhone.length === 10 &&
+      !existingPhones.some((p) => String(p?.phone || '').replace(/\D/g, '').endsWith(cleanPhone));
+
+    await fetch(
+      `https://www.wixapis.com/contacts/v4/contacts/${contact.id}?revision=${contact.revision}`,
+      {
+        method: 'PATCH',
+        headers,
+        body: JSON.stringify({
+          info: {
+            addresses: { items: nextAddrs },
+            extendedFields: {
+              items: {
+                ...prevExtItems,
+                [CONTACT_CP_EXTENDED_FIELD_KEY]: cleanCp,
+              },
+            },
+            ...(needsPhone
+              ? {
+                  phones: {
+                    items: [
+                      ...existingPhones.map(({ tag, countryCode, phone }) => ({
+                        ...(tag ? { tag } : {}),
+                        ...(countryCode ? { countryCode } : {}),
+                        phone,
+                      })),
+                      { tag: 'MOBILE', countryCode: 'MX', phone: cleanPhone },
+                    ],
+                  },
+                }
+              : {}),
+          },
+        }),
+      }
+    );
+  } catch {
+    // Non-blocking CRM enrichment
+  }
+}
+
 async function resolveOrCreateWixContact(apiKey, { nombre, correo, telefono, cp }) {
   const headers = {
     Authorization: apiKey,
@@ -124,7 +209,7 @@ async function resolveOrCreateWixContact(apiKey, { nombre, correo, telefono, cp 
   const cleanCp = String(cp || '').replace(/\D/g, '').slice(0, 5);
   const { first, last } = splitFullName(nombre);
 
-  // 1. Try finding existing contact by email first
+  // 1. Try finding existing contact by email first (and patch CP onto it if provided)
   if (cleanEmail) {
     try {
       const queryRes = await fetch(
@@ -146,6 +231,12 @@ async function resolveOrCreateWixContact(apiKey, { nombre, correo, telefono, cp 
         const queryData = await queryRes.json();
         const existing = queryData?.contacts?.[0];
         if (existing?.id) {
+          if (cleanCp.length === 5) {
+            await syncWixContactPostalCode(apiKey, existing.id, {
+              cp: cleanCp,
+              telefono: cleanPhone,
+            });
+          }
           return existing.id;
         }
       }
@@ -185,6 +276,11 @@ async function resolveOrCreateWixContact(apiKey, { nombre, correo, telefono, cp 
         ? {
             addresses: {
               items: [{ tag: 'HOME', address: { postalCode: cleanCp, country: 'MX' } }],
+            },
+            extendedFields: {
+              items: {
+                [CONTACT_CP_EXTENDED_FIELD_KEY]: cleanCp,
+              },
             },
           }
         : {}),
@@ -487,6 +583,8 @@ export default async function handler(req, res) {
             telefono,
             cp,
           });
+        } else if (cp.length === 5) {
+          await syncWixContactPostalCode(apiKey, contactId, { cp, telefono });
         }
 
         if (contactId) {
@@ -741,6 +839,9 @@ export default async function handler(req, res) {
             contactId =
               (await submitVisitorCrmContact({ nombre, correo, telefono, cp })) ||
               (await resolveOrCreateWixContact(apiKey, { nombre, correo, telefono, cp }));
+          }
+          if (contactId && cp.length === 5) {
+            await syncWixContactPostalCode(apiKey, contactId, { cp, telefono });
           }
           if (contactId) {
             const convRes = await inboxClient.conversations.getOrCreateConversation({

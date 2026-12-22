@@ -19,6 +19,10 @@ import {
 } from '../utils/branchSearch';
 import { getAdsPromoBranches } from '../data/adsPromoBranches';
 import {
+  extractBranchWhatsAppPhone,
+  buildBranchGeneralWhatsAppUrl,
+} from '../utils/whatsappLinks';
+import {
   getLandingPromotion,
   getWixPostalCode,
   getWixBranches,
@@ -506,19 +510,28 @@ export default function LandingAlineacionPage({ promoVariant = 'all' }) {
               (!vb.wixId ? catalogByKey.get(normalizeBranchMatchKey(vb.name || vb.fullName || '')) : null);
             if (vb._isIdOnlyStub) return fullMatch || null;
             if (!fullMatch) return vb;
-            return {
+            const cmsPhone = vb.cmsDisplayPhone || fullMatch.cmsDisplayPhone || '';
+            const cmsWaPhone = vb.cmsWhatsappPhone || fullMatch.cmsWhatsappPhone || '';
+            const resolvedPhone = cmsPhone || vb.phone || fullMatch.phone;
+            const resolvedWaPhone = cmsWaPhone || vb.whatsappPhone || fullMatch.whatsappPhone;
+            const mergedRefBranch = {
               ...fullMatch,
               ...vb,
               id: fullMatch.id || vb.id,
               wixId: vb.wixId || fullMatch.wixId,
               lat: Number.isFinite(vb.lat) ? vb.lat : fullMatch.lat,
               lng: Number.isFinite(vb.lng) ? vb.lng : fullMatch.lng,
-              phone: vb.phone || fullMatch.phone,
-              whatsappPhone: vb.whatsappPhone || fullMatch.whatsappPhone,
-              cmsWhatsappUrl: vb.cmsWhatsappUrl || fullMatch.cmsWhatsappUrl,
-              whatsappUrl: vb.cmsWhatsappUrl ? vb.whatsappUrl : fullMatch.whatsappUrl,
+              phone: resolvedPhone,
+              cmsDisplayPhone: cmsPhone,
+              cmsWhatsappPhone: cmsWaPhone,
+              whatsappPhone: resolvedWaPhone,
+              cmsWhatsappUrl: cmsWaPhone ? '' : (vb.cmsWhatsappUrl || fullMatch.cmsWhatsappUrl || ''),
               cmsMapsUrl: vb.cmsMapsUrl || fullMatch.cmsMapsUrl || '',
               mapsUrl: vb.cmsMapsUrl || fullMatch.cmsMapsUrl || vb.mapsUrl || fullMatch.mapsUrl,
+            };
+            return {
+              ...mergedRefBranch,
+              whatsappUrl: buildBranchGeneralWhatsAppUrl(mergedRefBranch),
             };
           })
           .filter((b) => b && Number.isFinite(b.lat) && Number.isFinite(b.lng));
@@ -529,7 +542,22 @@ export default function LandingAlineacionPage({ promoVariant = 'all' }) {
           resolvedBranches = filtered;
           isFiltered = true;
         } else if (isAdsPromo) {
-          resolvedBranches = getAdsPromoBranches(mergeSucursalesWithWix(sucursalesWithCoords, fullCatalog));
+          const mergedCatalog = mergeSucursalesWithWix(sucursalesWithCoords, fullCatalog);
+          resolvedBranches = getAdsPromoBranches(mergedCatalog).map((adsBranch) => {
+            const liveMatch = mergedCatalog.find((m) => m.id === adsBranch.id);
+            if (!liveMatch?.cmsWhatsappPhone) return adsBranch;
+            const nextAds = {
+              ...adsBranch,
+              phone: liveMatch.cmsDisplayPhone || liveMatch.phone || adsBranch.phone,
+              cmsDisplayPhone: liveMatch.cmsDisplayPhone || '',
+              cmsWhatsappPhone: liveMatch.cmsWhatsappPhone,
+              whatsappPhone: liveMatch.cmsWhatsappPhone,
+            };
+            return {
+              ...nextAds,
+              whatsappUrl: buildBranchGeneralWhatsAppUrl(nextAds),
+            };
+          });
           isFiltered = true;
         } else {
           resolvedBranches = fullCatalog;
@@ -1030,7 +1058,7 @@ export default function LandingAlineacionPage({ promoVariant = 'all' }) {
   // Build WhatsApp URL with "SW-" standard prefix and dynamic Wix promo Title sent directly to the branch phone
   const getWhatsAppPromoUrl = (branch, bookingDetails = null) => {
     const targetBranch = branch || selectedBranch || nearbyBranches[0];
-    const phoneWithCountry = targetBranch?.whatsappPhone || '5215510024945';
+    const phoneWithCountry = extractBranchWhatsAppPhone(targetBranch);
     const branchName = targetBranch ? targetBranch.fullName : 'Jasman Automotriz';
     const promoTitleForWa = promotion.title || promotion.headline || 'Promoción Vigente';
 

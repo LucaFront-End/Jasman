@@ -19,6 +19,7 @@ const COUPON_COLLECTION_ID = 'CuponLlantas';
 const COUPON_TEMPLATE_ID = 'c1cf5eb2-e054-40a5-bcc4-085c7398a1bd';
 const DEFAULT_LABEL_DISPLAY_NAME = 'Cupón Llantas';
 const DEFAULT_LABEL_KEY = 'custom.cupon-llantas-YqAHB';
+const CONTACT_CP_EXTENDED_FIELD_KEY = 'custom.codigo-postal-c-p-kdoiyhbgmansflnfn';
 const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
 async function readJsonBody(req) {
@@ -366,8 +367,75 @@ async function resolveCouponLabelKey(creds) {
   return DEFAULT_LABEL_KEY;
 }
 
+async function patchExistingContactPostalCode(contactId, cleanCp, cleanPhone, creds) {
+  if (!contactId || cleanCp.length !== 5) return;
+  try {
+    const getRes = await wixRequest(`/contacts/v4/contacts/${contactId}`, creds);
+    const contact = getRes.data?.contact;
+    if (!getRes.ok || !contact?.id || contact.revision === undefined) return;
+
+    const existingAddrs = Array.isArray(contact.info?.addresses?.items)
+      ? contact.info.addresses.items
+      : [];
+    const hasExactCp = existingAddrs.some(
+      (a) => String(a?.address?.postalCode || '').trim() === cleanCp
+    );
+    const prevExtItems = contact.info?.extendedFields?.items || {};
+    const hasExactExtCp = prevExtItems[CONTACT_CP_EXTENDED_FIELD_KEY] === cleanCp;
+    if (hasExactCp && hasExactExtCp) return;
+
+    const preservedAddrs = existingAddrs
+      .filter((a) => a?.address && String(a.address.postalCode || '').trim() !== cleanCp)
+      .map(({ tag, address }) => ({ ...(tag ? { tag } : {}), address }));
+
+    const existingPhones = Array.isArray(contact.info?.phones?.items)
+      ? contact.info.phones.items
+      : [];
+    const needsPhone =
+      cleanPhone.length === 10 &&
+      !existingPhones.some((p) => String(p?.phone || '').replace(/\D/g, '').endsWith(cleanPhone));
+
+    await wixRequest(`/contacts/v4/contacts/${contact.id}?revision=${contact.revision}`, {
+      ...creds,
+      method: 'PATCH',
+      body: {
+        info: {
+          addresses: {
+            items: [
+              ...preservedAddrs,
+              { tag: 'HOME', address: { country: 'MX', postalCode: cleanCp } },
+            ],
+          },
+          extendedFields: {
+            items: {
+              ...prevExtItems,
+              [CONTACT_CP_EXTENDED_FIELD_KEY]: cleanCp,
+            },
+          },
+          ...(needsPhone
+            ? {
+                phones: {
+                  items: [
+                    ...existingPhones.map(({ tag, countryCode, phone }) => ({
+                      ...(tag ? { tag } : {}),
+                      ...(countryCode ? { countryCode } : {}),
+                      phone,
+                    })),
+                    { tag: 'MOBILE', countryCode: 'MX', phone: cleanPhone },
+                  ],
+                },
+              }
+            : {}),
+        },
+      },
+    });
+  } catch {
+    // Non-blocking CRM enrichment
+  }
+}
+
 async function resolveOrCreateLabeledContact(
-  { cleanName, cleanEmail, cleanPhone, preferredContactId = '' },
+  { cleanName, cleanEmail, cleanPhone, cleanCp = '', preferredContactId = '' },
   creds
 ) {
   let contactId = await findExistingContactByEmail(cleanEmail, creds, preferredContactId);
@@ -389,6 +457,18 @@ async function resolveOrCreateLabeledContact(
           phones: {
             items: [{ tag: 'MOBILE', countryCode: 'MX', phone: cleanPhone }],
           },
+          ...(cleanCp.length === 5
+            ? {
+                addresses: {
+                  items: [{ tag: 'HOME', address: { country: 'MX', postalCode: cleanCp } }],
+                },
+                extendedFields: {
+                  items: {
+                    [CONTACT_CP_EXTENDED_FIELD_KEY]: cleanCp,
+                  },
+                },
+              }
+            : {}),
         },
         allowDuplicates: true,
       },
@@ -405,6 +485,8 @@ async function resolveOrCreateLabeledContact(
     }
 
     contactId = createRes.data.contact.id;
+  } else if (cleanCp.length === 5) {
+    await patchExistingContactPostalCode(contactId, cleanCp, cleanPhone, creds);
   }
 
   const labelKey = await resolveCouponLabelKey(creds);
@@ -453,6 +535,7 @@ export default async function handler(req, res) {
 
   const cleanName = String(body?.nombre || '').trim();
   const cleanPhone = String(body?.telefono || '').replace(/\D/g, '');
+  const cleanCp = String(body?.cp || body?.codigoPostal || '').replace(/\D/g, '').slice(0, 5);
   const cleanEmail = String(body?.correo || body?.email || '').trim().toLowerCase();
   const cleanOrigen =
     String(body?.origen || '').trim() ||
@@ -463,6 +546,9 @@ export default async function handler(req, res) {
   }
   if (cleanPhone.length !== 10) {
     return res.status(400).json({ ok: false, error: 'invalid_telefono' });
+  }
+  if (body?.cp !== undefined && cleanCp.length !== 5) {
+    return res.status(400).json({ ok: false, error: 'invalid_cp' });
   }
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(cleanEmail)) {
     return res.status(400).json({ ok: false, error: 'invalid_correo' });
@@ -480,6 +566,7 @@ export default async function handler(req, res) {
             cleanName,
             cleanEmail,
             cleanPhone,
+            cleanCp,
             preferredContactId: existing.contactId || '',
           },
           creds
@@ -496,32 +583,33 @@ export default async function handler(req, res) {
         finalCouponCode = recreated.couponCode;
         finalCouponId = recreated.couponId;
         createdVia = recreated.createdVia;
+      }
 
-        if (existing.cmsItemId) {
-          const cleanRaw = Object.fromEntries(
-            Object.entries(existing.rawData || {}).filter(([k]) => !k.startsWith('_'))
-          );
-          await wixRequest(`/wix-data/v2/items/${existing.cmsItemId}`, {
-            ...creds,
-            method: 'PUT',
-            body: {
-              dataCollectionId: COUPON_COLLECTION_ID,
-              dataItem: {
-                id: existing.cmsItemId,
-                data: {
-                  ...cleanRaw,
-                  nombre: cleanRaw.nombre || cleanName,
-                  correo: cleanRaw.correo || cleanEmail,
-                  telefono: cleanRaw.telefono || cleanPhone,
-                  title: `${cleanRaw.nombre || cleanName} — ${finalCouponCode}`,
-                  cupon: finalCouponCode,
-                  cuponWixId: finalCouponId,
-                  contactoId: contactId || existing.contactId || '',
-                },
+      if (existing.cmsItemId && (!couponCheck.exists || (cleanCp && existing.rawData?.cp !== cleanCp))) {
+        const cleanRaw = Object.fromEntries(
+          Object.entries(existing.rawData || {}).filter(([k]) => !k.startsWith('_'))
+        );
+        await wixRequest(`/wix-data/v2/items/${existing.cmsItemId}`, {
+          ...creds,
+          method: 'PUT',
+          body: {
+            dataCollectionId: COUPON_COLLECTION_ID,
+            dataItem: {
+              id: existing.cmsItemId,
+              data: {
+                ...cleanRaw,
+                nombre: cleanRaw.nombre || cleanName,
+                correo: cleanRaw.correo || cleanEmail,
+                telefono: cleanRaw.telefono || cleanPhone,
+                ...(cleanCp ? { cp: cleanCp } : {}),
+                title: `${cleanRaw.nombre || cleanName} — ${finalCouponCode}`,
+                cupon: finalCouponCode,
+                cuponWixId: finalCouponId,
+                contactoId: contactId || existing.contactId || '',
               },
             },
-          }).catch(() => {});
-        }
+          },
+        }).catch(() => {});
       }
 
       return res.status(200).json({
@@ -539,7 +627,7 @@ export default async function handler(req, res) {
 
     const [{ couponId, couponCode, createdVia }, { contactId, labelKey }] = await Promise.all([
       createDynamicCouponFromTemplate(creds),
-      resolveOrCreateLabeledContact({ cleanName, cleanEmail, cleanPhone }, creds),
+      resolveOrCreateLabeledContact({ cleanName, cleanEmail, cleanPhone, cleanCp }, creds),
     ]);
 
     const insertRes = await wixRequest('/wix-data/v2/items', {
@@ -553,6 +641,7 @@ export default async function handler(req, res) {
             nombre: cleanName,
             correo: cleanEmail,
             telefono: cleanPhone,
+            ...(cleanCp ? { cp: cleanCp } : {}),
             cupon: couponCode,
             etiqueta: DEFAULT_LABEL_DISPLAY_NAME,
             contactoId: contactId || '',

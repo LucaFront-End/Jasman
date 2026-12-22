@@ -54,9 +54,10 @@ export function formatMxDisplayPhone(tenDigits) {
 export function extractBranchWhatsAppPhone(branch) {
   const candidates = [
     branch?.cmsWhatsappPhone,
-    branch?.cmsWhatsappUrl,
+    branch?.cmsDisplayPhone,
     branch?.whatsappPhone,
     branch?.phone,
+    branch?.cmsWhatsappUrl,
     branch?.whatsappUrl,
   ];
   for (const candidate of candidates) {

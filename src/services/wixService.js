@@ -308,23 +308,33 @@ export function normalizeWixBranch(b) {
     'Ciudad de México';
   const state = b.estado || b.address?.subdivision || localMatch?.state || 'CDMX';
 
-  // Extract WhatsApp number from live CMS fields (URL or raw phone), falling back to the branch's own phone
-  const rawWaCandidate = [
-    b.whatsapp,
-    b.whatsappUrl,
-    b.whatsappPhone,
-    b.numeroWhatsapp,
+  // Primary source of truth: live Wix CMS "Número de Teléfono" (`nmeroDeTelfono` / `telefono` / `phone`),
+  // falling back to `whatsapp` URL only when no direct phone number is set in CMS.
+  const rawCmsPhoneCandidate = [
+    b.nmeroDeTelfono,
+    b.numeroDeTelefono,
     b.telefono,
+    b.telfono,
     b.celular,
     b.phone,
   ].find((v) => parseMxWhatsAppInput(v).whatsappPhone);
 
+  const rawWaFallbackCandidate = [
+    b.whatsapp,
+    b.whatsappUrl,
+    b.whatsappPhone,
+    b.numeroWhatsapp,
+  ].find((v) => parseMxWhatsAppInput(v).whatsappPhone);
+
+  const activeCmsPhoneInput = rawCmsPhoneCandidate ?? rawWaFallbackCandidate;
   const cmsWhatsappUrl =
-    typeof b.whatsapp === 'string' && /^https?:\/\//i.test(b.whatsapp.trim())
+    !rawCmsPhoneCandidate &&
+    typeof b.whatsapp === 'string' &&
+    /^https?:\/\//i.test(b.whatsapp.trim())
       ? b.whatsapp.trim()
       : '';
   const { whatsappPhone: cmsWhatsappPhone, tenDigits: cmsTenDigits } =
-    parseMxWhatsAppInput(rawWaCandidate);
+    parseMxWhatsAppInput(activeCmsPhoneInput);
   const cmsDisplayPhone = cmsTenDigits ? formatMxDisplayPhone(cmsTenDigits) : '';
 
   const localParsed = parseMxWhatsAppInput(localMatch?.whatsappPhone || localMatch?.phone);
@@ -651,10 +661,10 @@ function humanizePromoSlug(rawSlug = '') {
 function normalizePromoItem(item, prehydratedBranches = null) {
   const headline = String(
     item.tituloDePromocin ||
-      item.title ||
-      item.tituloSeo ||
-      humanizePromoSlug(item.slug) ||
-      'Promoción Jasman'
+    item.title ||
+    item.tituloSeo ||
+    humanizePromoSlug(item.slug) ||
+    'Promoción Jasman'
   ).trim();
   const fallbackSub =
     item.title && item.title !== headline ? item.title : '';
@@ -2282,9 +2292,15 @@ export function mergeSucursalesWithWix(staticList = [], wixBranches = []) {
 
   const byKey = new Map();
   const byCpAndKey = new Map();
+  const cpCounts = new Map();
+  const byUniqueCp = new Map();
   for (const wb of wixBranches) {
     const keys = [wb?.wixId, wb?.id, wb?.name, wb?.fullName];
     const cleanCp = String(wb?.cp || '').replace(/\D/g, '').slice(0, 5);
+    if (cleanCp.length === 5) {
+      cpCounts.set(cleanCp, (cpCounts.get(cleanCp) || 0) + 1);
+      byUniqueCp.set(cleanCp, wb);
+    }
     for (const raw of keys) {
       const k = normalizeBranchMatchKey(raw);
       if (k && !byKey.has(k)) {
@@ -2294,6 +2310,9 @@ export function mergeSucursalesWithWix(staticList = [], wixBranches = []) {
         byCpAndKey.set(`${cleanCp}:${k}`, wb);
       }
     }
+  }
+  for (const [cpKey, cnt] of cpCounts.entries()) {
+    if (cnt > 1) byUniqueCp.delete(cpKey);
   }
 
   return staticList.map((s) => {
@@ -2308,6 +2327,14 @@ export function mergeSucursalesWithWix(staticList = [], wixBranches = []) {
           break;
         }
       }
+      if (!wb && byUniqueCp.has(sCp)) {
+        const cpBranch = byUniqueCp.get(sCp);
+        const cpKey = normalizeBranchMatchKey(cpBranch?.name || '');
+        const sKey = normalizeBranchMatchKey(s.name || s.id || '');
+        if (cpKey && sKey && (sKey.includes(cpKey) || cpKey.includes(sKey))) {
+          wb = cpBranch;
+        }
+      }
     }
     if (!wb) {
       for (const candidate of candidates) {
@@ -2320,11 +2347,11 @@ export function mergeSucursalesWithWix(staticList = [], wixBranches = []) {
     }
     if (!wb) return s;
 
-    const mergedPhone = wb.cmsDisplayPhone || s.phone || wb.phone;
+    const mergedPhone = wb.cmsDisplayPhone || wb.phone || s.phone;
     const mergedWhatsappPhone =
       wb.cmsWhatsappPhone ||
-      parseMxWhatsAppInput(s.whatsappPhone || s.phone).whatsappPhone ||
       wb.whatsappPhone ||
+      parseMxWhatsAppInput(s.whatsappPhone || s.phone).whatsappPhone ||
       DEFAULT_WHATSAPP_PHONE;
 
     return {
@@ -2332,12 +2359,14 @@ export function mergeSucursalesWithWix(staticList = [], wixBranches = []) {
       wixId: wb.wixId || s.wixId || '',
       address: wb.hasStreetAddress && wb.address ? wb.address : s.address,
       phone: mergedPhone,
+      cmsDisplayPhone: wb.cmsDisplayPhone || '',
       cmsWhatsappPhone: wb.cmsWhatsappPhone || '',
       whatsappPhone: mergedWhatsappPhone,
-      cmsWhatsappUrl: wb.cmsWhatsappUrl || s.cmsWhatsappUrl || '',
+      cmsWhatsappUrl: wb.cmsWhatsappUrl || '',
       whatsappUrl: buildBranchGeneralWhatsAppUrl({
         ...s,
         phone: mergedPhone,
+        cmsDisplayPhone: wb.cmsDisplayPhone || '',
         cmsWhatsappPhone: wb.cmsWhatsappPhone || '',
         whatsappPhone: mergedWhatsappPhone,
       }),
