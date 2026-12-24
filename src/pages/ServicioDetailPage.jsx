@@ -195,11 +195,13 @@ export default function ServicioDetailPage() {
   const isPaquete = Boolean(service.badge);
   const landingTitle =
     dynamicLanding?.tituloPagina || dynamicLanding?.titulo || '';
+  const whatsappLandingTitle =
+    dynamicLanding?.titulo || dynamicLanding?.tituloPagina || '';
 
   const whatsappQuoteHref = branch
     ? buildBranchServiceWhatsAppUrl(branch, service.title)
-    : dynamicLanding && landingTitle
-      ? buildDynamicServiceWhatsAppUrl(service.title, landingTitle)
+    : dynamicLanding && whatsappLandingTitle
+      ? buildDynamicServiceWhatsAppUrl(service.title, whatsappLandingTitle)
       : buildServiceWhatsAppUrl(service.title);
 
   const heroTag = branch

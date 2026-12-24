@@ -41,7 +41,7 @@ export default function FloatingWhatsAppButton() {
       whatsappUrl = buildDynamicFlotillasWhatsAppUrl(flotillasTitle);
     } else {
       const landingTitle =
-        dynamicCtx.landing.tituloPagina || dynamicCtx.landing.titulo || 'JASMAN Automotriz';
+        dynamicCtx.landing.titulo || dynamicCtx.landing.tituloPagina || 'JASMAN Automotriz';
       whatsappUrl = dynamicCtx.serviceTitle
         ? buildDynamicServiceWhatsAppUrl(dynamicCtx.serviceTitle, landingTitle)
         : buildDynamicLandingWhatsAppUrl(landingTitle);

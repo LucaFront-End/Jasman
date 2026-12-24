@@ -185,8 +185,10 @@ export default function ServiciosPage({ dynamicSlug = '' }) {
     (activeCategory === 'Todos' || activeCategory === 'Paquetes') &&
     filteredPackages.length > 0;
   const landingTitle = dynamicLanding?.tituloPagina || dynamicLanding?.titulo || '';
+  const whatsappLandingTitle =
+    dynamicLanding?.titulo || dynamicLanding?.tituloPagina || '';
   const heroWhatsappHref = dynamicLanding
-    ? buildDynamicLandingWhatsAppUrl(landingTitle)
+    ? buildDynamicLandingWhatsAppUrl(whatsappLandingTitle)
     : '';
 
   return (

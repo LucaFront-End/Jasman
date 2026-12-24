@@ -447,7 +447,7 @@ export default function DynamicLocationSeoSections({
       ? buildFlotillasDynamicContent(landing)
       : buildAutomotrizDynamicContent(landing);
 
-  const landingTitle = landing.tituloPagina || landing.titulo;
+  const whatsappTitle = landing.titulo || landing.tituloPagina;
   const seoImageTitle = landing.titulo || landing.tituloPagina;
   const seoImageSrc = isTires
     ? '/images/service-tires.png'
@@ -456,8 +456,8 @@ export default function DynamicLocationSeoSections({
       : '/images/home-about-jasman.jpg';
 
   const whatsappUrl = isFlotillas
-    ? buildDynamicFlotillasWhatsAppUrl(landing.titulo || landing.tituloPagina)
-    : buildDynamicLandingWhatsAppUrl(landingTitle);
+    ? buildDynamicFlotillasWhatsAppUrl(whatsappTitle)
+    : buildDynamicLandingWhatsAppUrl(whatsappTitle);
 
   const paragraphs = splitIntoBalancedParagraphs(
     landing.parrafoSeo || landing.excerpt || ''

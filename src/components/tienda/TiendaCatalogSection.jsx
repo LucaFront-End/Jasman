@@ -567,7 +567,7 @@ export default function TiendaCatalogSection({
                 >
                   <a
                     href={buildDynamicLandingWhatsAppUrl(
-                      dynamicLanding.tituloPagina || dynamicLanding.titulo
+                      dynamicLanding.titulo || dynamicLanding.tituloPagina
                     )}
                     target="_blank"
                     rel="noopener noreferrer"

@@ -31,7 +31,7 @@ export default function ServiceActionCard({
 }) {
   const isPackage = Boolean(service?.badge);
   const landingTitle =
-    dynamicLanding?.tituloPagina || dynamicLanding?.titulo || '';
+    dynamicLanding?.titulo || dynamicLanding?.tituloPagina || '';
   const detailHref = branch
     ? `/sucursales/${branch.id}/${service.slug}`
     : dynamicLanding?.slug
