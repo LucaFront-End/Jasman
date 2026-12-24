@@ -3,6 +3,7 @@ import { C, F } from '../hooks/useAnimations';
 import Icon from './Icon';
 import {
   buildBranchServiceWhatsAppUrl,
+  buildDynamicServiceWhatsAppUrl,
   buildServiceWhatsAppUrl,
 } from '../utils/whatsappLinks';
 import {
@@ -22,14 +23,25 @@ const BADGE_COLORS = {
 /**
  * Reusable action card for Jasman workshop services and service packages.
  */
-export default function ServiceActionCard({ service, branch = null, compact = false }) {
+export default function ServiceActionCard({
+  service,
+  branch = null,
+  dynamicLanding = null,
+  compact = false,
+}) {
   const isPackage = Boolean(service?.badge);
+  const landingTitle =
+    dynamicLanding?.tituloPagina || dynamicLanding?.titulo || '';
   const detailHref = branch
     ? `/sucursales/${branch.id}/${service.slug}`
-    : `/servicios/${service.slug}`;
+    : dynamicLanding?.slug
+      ? `/servicios/${encodeURIComponent(dynamicLanding.slug)}/${service.slug}`
+      : `/servicios/${service.slug}`;
   const whatsappHref = branch
     ? buildBranchServiceWhatsAppUrl(branch, service.title)
-    : buildServiceWhatsAppUrl(service.title);
+    : dynamicLanding && landingTitle
+      ? buildDynamicServiceWhatsAppUrl(service.title, landingTitle)
+      : buildServiceWhatsAppUrl(service.title);
   const mapsHref = branch?.mapsUrl || null;
   const badgeStyle = isPackage ? BADGE_COLORS[service.badge] || BADGE_COLORS.ESENCIAL : null;
   const includesPreview = Array.isArray(service?.includes) ? service.includes : [];

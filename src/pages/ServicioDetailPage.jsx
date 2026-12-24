@@ -1,13 +1,22 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import PageHero from '../components/PageHero';
 import ServiceActionCard from '../components/ServiceActionCard';
+import DynamicLocationSeoSections from '../components/DynamicLocationSeoSections';
 import { C, F } from '../hooks/useAnimations';
+import { useDynamicSeoLanding } from '../hooks/useDynamicSeoLanding';
 import { servicios, paquetes } from '../data/serviciosData';
 import { sucursales as staticSucursales } from '../data/sucursalesData';
+import { CANONICAL_ORIGIN, DEFAULT_OG_IMAGE } from '../data/seoMetadata';
 import { useWixSucursales } from '../hooks/useWixSucursales';
 import {
+  applyDynamicHeadTags,
+  buildDynamicFaqJsonLd,
+  setActiveDynamicLandingContext,
+} from '../services/dynamicSeoService';
+import {
   buildBranchServiceWhatsAppUrl,
+  buildDynamicServiceWhatsAppUrl,
   buildServiceWhatsAppUrl,
 } from '../utils/whatsappLinks';
 import {
@@ -35,10 +44,59 @@ const POPULAR_SERVICE_SLUGS = [
 ];
 
 export default function ServicioDetailPage() {
-  const { slug, branchSlug } = useParams();
+  const { slug, branchSlug, landingSlug } = useParams();
   const sucursales = useWixSucursales(staticSucursales);
   const service = [...servicios, ...paquetes].find((s) => s.slug === slug);
   const branch = branchSlug ? sucursales.find((s) => s.id === branchSlug) : null;
+
+  const {
+    normalizedSlug: cleanLandingSlug,
+    landing: dynamicLanding,
+    loading: loadingLanding,
+    notFound: landingNotFound,
+  } = useDynamicSeoLanding(landingSlug, 'servicios');
+
+  useEffect(() => {
+    if (!cleanLandingSlug) {
+      setActiveDynamicLandingContext(null);
+      return undefined;
+    }
+
+    if (dynamicLanding && service) {
+      const landingTitle =
+        dynamicLanding.tituloPagina || dynamicLanding.titulo || 'JASMAN Automotriz';
+      setActiveDynamicLandingContext({
+        landing: dynamicLanding,
+        serviceTitle: service.title,
+      });
+      const cleanupHead = applyDynamicHeadTags({
+        title: `${service.title} en ${dynamicLanding.zona} — ${landingTitle} | JASMAN Automotriz`,
+        description: `${service.description} Solicita ${service.title} en ${dynamicLanding.zona} con JASMAN Automotriz (${landingTitle}). Escaneo de 72 puntos y garantía por escrito.`,
+        canonicalUrl: `${CANONICAL_ORIGIN}/servicios/${encodeURIComponent(dynamicLanding.slug)}/${encodeURIComponent(service.slug)}`,
+        ogImage: DEFAULT_OG_IMAGE,
+        robots: 'index, follow',
+        faqJsonLd: buildDynamicFaqJsonLd(dynamicLanding, 'servicios'),
+      });
+      return () => {
+        setActiveDynamicLandingContext(null);
+        cleanupHead();
+      };
+    }
+
+    if (landingNotFound || !service) {
+      setActiveDynamicLandingContext(null);
+      return applyDynamicHeadTags({
+        title: 'Servicio no encontrado | JASMAN Automotriz',
+        description: 'El servicio o ubicación solicitada no existe en JASMAN Automotriz.',
+        canonicalUrl: '',
+        ogImage: DEFAULT_OG_IMAGE,
+        robots: 'noindex, nofollow',
+        faqJsonLd: null,
+      });
+    }
+
+    return undefined;
+  }, [cleanLandingSlug, dynamicLanding, landingNotFound, service]);
 
   const related = useMemo(() => {
     if (!service) return [];
@@ -59,7 +117,49 @@ export default function ServicioDetailPage() {
     return chosen.slice(0, 6);
   }, [service, slug]);
 
-  if (!service || (branchSlug && !branch)) {
+  if (cleanLandingSlug && loadingLanding && !dynamicLanding) {
+    return (
+      <section
+        style={{
+          minHeight: '72vh',
+          background: C.navy,
+          display: 'flex',
+          flexDirection: 'column',
+          alignItems: 'center',
+          justifyContent: 'center',
+          padding: '140px 24px 80px',
+          color: C.white,
+        }}
+      >
+        <div
+          style={{
+            width: 42,
+            height: 42,
+            borderRadius: '50%',
+            border: '3px solid rgba(255,255,255,0.16)',
+            borderTopColor: C.redLight,
+            animation: 'jasmanSrvSpin 0.8s linear infinite',
+            marginBottom: 16,
+          }}
+        />
+        <div
+          style={{
+            fontFamily: F.heading,
+            fontSize: 13,
+            fontWeight: 700,
+            letterSpacing: '0.1em',
+            textTransform: 'uppercase',
+            color: 'rgba(255,255,255,0.72)',
+          }}
+        >
+          Cargando servicio...
+        </div>
+        <style>{`@keyframes jasmanSrvSpin { to { transform: rotate(360deg); } }`}</style>
+      </section>
+    );
+  }
+
+  if (!service || (branchSlug && !branch) || (cleanLandingSlug && landingNotFound)) {
     return (
       <>
         <PageHero
@@ -67,7 +167,10 @@ export default function ServicioDetailPage() {
           title={branchSlug && !branch ? 'Sucursal' : 'Servicio'}
           highlight="no encontrado"
           breadcrumbs={[
-            { label: branchSlug ? 'Sucursales' : 'Servicios', href: branchSlug ? '/sucursales' : '/servicios' },
+            {
+              label: branchSlug ? 'Sucursales' : 'Servicios',
+              href: branchSlug ? '/sucursales' : '/servicios',
+            },
             { label: '404' },
           ]}
         />
@@ -75,9 +178,12 @@ export default function ServicioDetailPage() {
           <p style={{ fontSize: 16, color: C.gray, marginBottom: 24 }}>
             {branchSlug && !branch
               ? 'La sucursal que buscas no existe.'
-              : 'El servicio que buscas no existe.'}
+              : 'El servicio o ubicación que buscas no existe.'}
           </p>
-          <Link to={branchSlug ? '/sucursales' : '/servicios'} style={{ color: C.red, fontWeight: 600 }}>
+          <Link
+            to={branchSlug ? '/sucursales' : '/servicios'}
+            style={{ color: C.red, fontWeight: 600 }}
+          >
             ← {branchSlug ? 'Volver a Sucursales' : 'Volver a Servicios'}
           </Link>
         </div>
@@ -86,29 +192,72 @@ export default function ServicioDetailPage() {
   }
 
   const isPaquete = Boolean(service.badge);
+  const landingTitle =
+    dynamicLanding?.tituloPagina || dynamicLanding?.titulo || '';
+
   const whatsappQuoteHref = branch
     ? buildBranchServiceWhatsAppUrl(branch, service.title)
-    : buildServiceWhatsAppUrl(service.title);
+    : dynamicLanding && landingTitle
+      ? buildDynamicServiceWhatsAppUrl(service.title, landingTitle)
+      : buildServiceWhatsAppUrl(service.title);
+
+  const heroTag = branch
+    ? `${isPaquete ? 'PAQUETE' : service.category} · SUC. ${branch.name}`
+    : dynamicLanding
+      ? `${isPaquete ? 'PAQUETE' : service.category} · ${dynamicLanding.zona}`
+      : isPaquete
+        ? 'PAQUETE'
+        : service.category;
 
   const heroTitle = branch
     ? `${service.title} en Taller Mecánico Automotriz`
     : service.title;
-  const heroHighlight = branch ? `Jasman Suc. ${branch.name}` : undefined;
+
+  const heroHighlight = branch
+    ? `Jasman Suc. ${branch.name}`
+    : dynamicLanding
+      ? `en ${dynamicLanding.zona}`
+      : undefined;
+
   const heroSubtitle = branch
     ? `${service.description} Disponible en Jasman Suc. ${branch.name} (${branch.city}, ${branch.state}) con técnicos certificados, escaneo de 72 puntos y garantía por escrito.`
-    : service.description;
+    : dynamicLanding
+      ? `${service.description} Atención especializada de JASMAN Automotriz si buscas ${dynamicLanding.frase} en ${dynamicLanding.zona}, con técnicos certificados, escaneo de 72 puntos y garantía por escrito.`
+      : service.description;
+
   const heroBreadcrumbs = branch
     ? [
         { label: 'Sucursales', href: '/sucursales' },
         { label: `Suc. ${branch.name}`, href: `/sucursales/${branch.id}` },
         { label: service.title },
       ]
-    : [{ label: 'Servicios', href: '/servicios' }, { label: service.title }];
+    : dynamicLanding
+      ? [
+          { label: 'Servicios', href: '/servicios' },
+          {
+            label: landingTitle,
+            href: `/servicios/${encodeURIComponent(dynamicLanding.slug)}`,
+          },
+          { label: service.title },
+        ]
+      : [{ label: 'Servicios', href: '/servicios' }, { label: service.title }];
+
+  const backHref = branch
+    ? `/sucursales/${branch.id}`
+    : dynamicLanding
+      ? `/servicios/${encodeURIComponent(dynamicLanding.slug)}`
+      : '/servicios';
+
+  const backLabel = branch
+    ? `Ver todos los servicios en Suc. ${branch.name}`
+    : dynamicLanding
+      ? `Ver todos los servicios en ${dynamicLanding.zona}`
+      : 'Volver a Servicios';
 
   return (
     <>
       <PageHero
-        tag={branch ? `${isPaquete ? 'PAQUETE' : service.category} · SUC. ${branch.name}` : isPaquete ? 'PAQUETE' : service.category}
+        tag={heroTag}
         title={heroTitle}
         highlight={heroHighlight}
         subtitle={heroSubtitle}
@@ -149,7 +298,9 @@ export default function ServicioDetailPage() {
                     background: `linear-gradient(180deg, ${C.red}, ${C.redLight})`,
                   }}
                 />
-                ¿Qué incluye?
+                {dynamicLanding
+                  ? `¿Qué incluye ${service.title} en ${dynamicLanding.zona}?`
+                  : '¿Qué incluye?'}
               </h2>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                 {service.includes.map((item, j) => (
@@ -363,6 +514,43 @@ export default function ServicioDetailPage() {
                 </div>
               )}
 
+              {!branch && dynamicLanding && (
+                <div
+                  style={{
+                    padding: '14px 16px',
+                    borderRadius: 16,
+                    background: 'rgba(255,255,255,0.05)',
+                    border: '1px solid rgba(255,255,255,0.10)',
+                    marginBottom: 16,
+                  }}
+                >
+                  <div
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: 7,
+                      fontFamily: F.heading,
+                      fontWeight: 700,
+                      fontSize: 13.5,
+                      color: C.white,
+                      marginBottom: 5,
+                    }}
+                  >
+                    <MapPin size={14} color={C.redLight} style={{ flexShrink: 0 }} />
+                    <span>Atención en {dynamicLanding.zona}</span>
+                  </div>
+                  <div
+                    style={{
+                      fontSize: 12,
+                      color: 'rgba(255,255,255,0.68)',
+                      lineHeight: 1.5,
+                    }}
+                  >
+                    Consulta relacionada con <strong>{landingTitle}</strong>
+                  </div>
+                </div>
+              )}
+
               {/* 72 points badge */}
               <div
                 style={{
@@ -423,7 +611,7 @@ export default function ServicioDetailPage() {
                   boxShadow: '0 8px 32px rgba(196,30,36,0.35)',
                   transition: 'all 0.3s',
                   cursor: 'pointer',
-                  marginBottom: branch?.mapsUrl ? 10 : 0,
+                  marginBottom: branch?.mapsUrl || dynamicLanding ? 10 : 0,
                 }}
                 onMouseEnter={(e) => {
                   e.currentTarget.style.transform = 'translateY(-2px)';
@@ -461,10 +649,35 @@ export default function ServicioDetailPage() {
                   <span>Visitar Suc. {branch.name}</span>
                 </a>
               )}
+
+              {!branch && dynamicLanding && (
+                <Link
+                  to="/sucursales"
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: 8,
+                    width: '100%',
+                    padding: '13px 20px',
+                    borderRadius: 14,
+                    background: 'rgba(255,255,255,0.08)',
+                    border: '1px solid rgba(255,255,255,0.16)',
+                    color: C.white,
+                    fontFamily: F.heading,
+                    fontWeight: 600,
+                    fontSize: 14,
+                    textDecoration: 'none',
+                  }}
+                >
+                  <MapPin size={15} color={C.redLight} />
+                  <span>Buscar sucursal JASMAN</span>
+                </Link>
+              )}
             </div>
 
             <Link
-              to={branch ? `/sucursales/${branch.id}` : '/servicios'}
+              to={backHref}
               style={{
                 display: 'inline-flex',
                 alignItems: 'center',
@@ -476,13 +689,12 @@ export default function ServicioDetailPage() {
                 textDecoration: 'none',
               }}
             >
-              <ArrowLeft size={14} />{' '}
-              {branch ? `Ver todos los servicios en Suc. ${branch.name}` : 'Volver a Servicios'}
+              <ArrowLeft size={14} /> {backLabel}
             </Link>
           </div>
         </div>
 
-        {/* Full-width Más servicios / Servicios Relacionados con nuevo diseño de fichas */}
+        {/* Full-width Más servicios / Servicios Relacionados */}
         {related.length > 0 && (
           <div style={{ maxWidth: 1180, margin: '48px auto 0' }}>
             <div
@@ -507,7 +719,11 @@ export default function ServicioDetailPage() {
                     marginBottom: 4,
                   }}
                 >
-                  {branch ? `Jasman Suc. ${branch.name}` : 'Mantenimiento Automotriz'}
+                  {branch
+                    ? `Jasman Suc. ${branch.name}`
+                    : dynamicLanding
+                      ? `JASMAN Automotriz · ${dynamicLanding.zona}`
+                      : 'Mantenimiento Automotriz'}
                 </div>
                 <h3
                   style={{
@@ -518,12 +734,16 @@ export default function ServicioDetailPage() {
                     margin: 0,
                   }}
                 >
-                  {branch ? `Más servicios en Jasman Suc. ${branch.name}` : 'Servicios Relacionados'}
+                  {branch
+                    ? `Más servicios en Jasman Suc. ${branch.name}`
+                    : dynamicLanding
+                      ? `Más servicios en ${dynamicLanding.zona}`
+                      : 'Servicios Relacionados'}
                 </h3>
               </div>
 
               <Link
-                to={branch ? `/sucursales/${branch.id}` : '/servicios'}
+                to={backHref}
                 style={{
                   fontFamily: F.heading,
                   fontSize: 13,
@@ -536,7 +756,11 @@ export default function ServicioDetailPage() {
                 }}
               >
                 <span>
-                  {branch ? `Ver todos en Suc. ${branch.name}` : 'Ver todos los servicios'}
+                  {branch
+                    ? `Ver todos en Suc. ${branch.name}`
+                    : dynamicLanding
+                      ? `Ver todos en ${dynamicLanding.zona}`
+                      : 'Ver todos los servicios'}
                 </span>
                 <ArrowRight size={14} />
               </Link>
@@ -544,12 +768,25 @@ export default function ServicioDetailPage() {
 
             <div className="servicio-related-grid">
               {related.map((r) => (
-                <ServiceActionCard key={r.slug} service={r} branch={branch} compact />
+                <ServiceActionCard
+                  key={r.slug}
+                  service={r}
+                  branch={branch}
+                  dynamicLanding={!branch ? dynamicLanding : null}
+                  compact
+                />
               ))}
             </div>
           </div>
         )}
       </section>
+
+      {!branch && dynamicLanding && (
+        <DynamicLocationSeoSections
+          landing={dynamicLanding}
+          kind="servicios"
+        />
+      )}
 
       <style>{`
         .servicio-detail-grid {

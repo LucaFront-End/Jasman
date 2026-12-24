@@ -13,6 +13,7 @@ import {
 } from '../../data/productosMasterData';
 import TiendaProductCard from './TiendaProductCard';
 import TiendaVehicleSvg from './TiendaVehicleTypeIcons';
+import { buildDynamicLandingWhatsAppUrl } from '../../utils/whatsappLinks';
 import {
   Search,
   RotateCcw,
@@ -23,6 +24,7 @@ import {
   ChevronRight,
   SlidersHorizontal,
   X,
+  MessageCircle,
 } from 'lucide-react';
 
 function RealisticVehicleSvg({ type, active }) {
@@ -139,6 +141,7 @@ export default function TiendaCatalogSection({
   initialRim = 'Todos',
   externalMeasure = '',
   externalBrand = '',
+  dynamicLanding = null,
 }) {
   const navigate = useNavigate();
   const location = useLocation();
@@ -270,13 +273,16 @@ export default function TiendaCatalogSection({
       if (nextProfile && nextProfile !== 'Todos') params.set('profile', nextProfile);
 
       const queryString = params.toString();
-      const targetUrl = `/llantas/catalogo${queryString ? `?${queryString}` : ''}`;
+      const baseCatalogPath = dynamicLanding?.slug
+        ? `/llantas/catalogo/${encodeURIComponent(dynamicLanding.slug)}`
+        : '/llantas/catalogo';
+      const targetUrl = `${baseCatalogPath}${queryString ? `?${queryString}` : ''}`;
       navigate(targetUrl, {
         replace,
         state: replace ? { inPageFilter: true } : undefined,
       });
     },
-    [brand, searchQuery, vehicleType, carModel, rim, width, profile, navigate]
+    [brand, searchQuery, vehicleType, carModel, rim, width, profile, navigate, dynamicLanding]
   );
 
   useEffect(() => {
@@ -504,34 +510,102 @@ export default function TiendaCatalogSection({
             marginBottom: 28,
           }}
         >
-          <div>
+          <div style={{ maxWidth: dynamicLanding ? 820 : undefined }}>
             <span
               style={{
                 fontFamily: F.heading,
                 fontSize: 11,
                 fontWeight: 800,
-                letterSpacing: '0.26em',
+                letterSpacing: '0.22em',
                 textTransform: 'uppercase',
                 color: C.red,
                 display: 'block',
                 marginBottom: 8,
               }}
             >
-              Catálogo Oficial · {catalogProducts.length} Referencias
+              {dynamicLanding
+                ? `JASMAN TIRES · ${dynamicLanding.zona} · ${catalogProducts.length} Referencias`
+                : `Catálogo Oficial · ${catalogProducts.length} Referencias`}
             </span>
-            <h2
-              style={{
-                fontFamily: F.heading,
-                fontSize: 'clamp(2.1rem, 4.2vw, 3.4rem)',
-                fontWeight: 900,
-                color: C.navy,
-                letterSpacing: '-0.04em',
-                lineHeight: 1.02,
-                margin: 0,
-              }}
-            >
-              Tu medida exacta.
-            </h2>
+            {dynamicLanding ? (
+              <>
+                <h1
+                  style={{
+                    fontFamily: F.heading,
+                    fontSize: 'clamp(1.95rem, 3.8vw, 3.1rem)',
+                    fontWeight: 900,
+                    color: C.navy,
+                    letterSpacing: '-0.035em',
+                    lineHeight: 1.06,
+                    margin: 0,
+                  }}
+                >
+                  {dynamicLanding.tituloPagina || dynamicLanding.titulo}
+                </h1>
+                {dynamicLanding.excerpt && (
+                  <p
+                    style={{
+                      fontFamily: F.body,
+                      fontSize: 'clamp(0.95rem, 1.35vw, 1.08rem)',
+                      color: '#475569',
+                      lineHeight: 1.65,
+                      margin: '12px 0 0',
+                      maxWidth: 740,
+                    }}
+                  >
+                    {dynamicLanding.excerpt}
+                  </p>
+                )}
+                <div
+                  style={{
+                    display: 'flex',
+                    flexWrap: 'wrap',
+                    alignItems: 'center',
+                    gap: 10,
+                    marginTop: 14,
+                  }}
+                >
+                  <a
+                    href={buildDynamicLandingWhatsAppUrl(
+                      dynamicLanding.tituloPagina || dynamicLanding.titulo
+                    )}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: 7,
+                      padding: '9px 16px',
+                      borderRadius: 9999,
+                      background: '#25D366',
+                      color: '#FFFFFF',
+                      fontFamily: F.heading,
+                      fontSize: 12,
+                      fontWeight: 800,
+                      textDecoration: 'none',
+                      boxShadow: '0 6px 18px rgba(37, 211, 102, 0.25)',
+                    }}
+                  >
+                    <MessageCircle size={14} />
+                    <span>Cotizar por WhatsApp</span>
+                  </a>
+                </div>
+              </>
+            ) : (
+              <h2
+                style={{
+                  fontFamily: F.heading,
+                  fontSize: 'clamp(2.1rem, 4.2vw, 3.4rem)',
+                  fontWeight: 900,
+                  color: C.navy,
+                  letterSpacing: '-0.04em',
+                  lineHeight: 1.02,
+                  margin: 0,
+                }}
+              >
+                Tu medida exacta.
+              </h2>
+            )}
           </div>
 
           {/* Legacy 3-vehicle selector on frozen copy vs 8-vehicle minimalist SVG selector on live store */}

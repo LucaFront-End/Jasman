@@ -1,18 +1,67 @@
-import { Link } from 'react-router-dom';
+import { useEffect } from 'react';
+import { Link, useParams } from 'react-router-dom';
 import { C, F } from '../hooks/useAnimations';
+import { useDynamicSeoLanding } from '../hooks/useDynamicSeoLanding';
 import TiendaNavbar from '../components/tienda/TiendaNavbar';
 import TiendaCatalogSection from '../components/tienda/TiendaCatalogSection';
 import TiendaCartDrawer from '../components/tienda/TiendaCartDrawer';
 import TiendaAuthModal from '../components/tienda/TiendaAuthModal';
 import FirstPurchasePopup from '../components/tienda/FirstPurchasePopup';
 import TiendaLiveChatWidget from '../components/tienda/TiendaLiveChatWidget';
+import DynamicLocationSeoSections from '../components/DynamicLocationSeoSections';
+import {
+  CANONICAL_ORIGIN,
+  DEFAULT_STORE_OG_IMAGE,
+} from '../data/seoMetadata';
+import {
+  applyDynamicHeadTags,
+  buildDynamicFaqJsonLd,
+} from '../services/dynamicSeoService';
 import {
   ArrowLeft,
+  ArrowRight,
   Truck,
   MapPin,
 } from 'lucide-react';
 
 export default function CatalogoPreviewPage() {
+  const { slug: rawDynamicSlug } = useParams();
+  const {
+    isDynamicRoute,
+    landing: dynamicLanding,
+    loading: loadingDynamic,
+    notFound: notFoundDynamic,
+  } = useDynamicSeoLanding(rawDynamicSlug, 'tires');
+
+  useEffect(() => {
+    if (!isDynamicRoute) return undefined;
+
+    if (dynamicLanding) {
+      return applyDynamicHeadTags({
+        title: dynamicLanding.tituloSeo,
+        description: dynamicLanding.metadescripcion,
+        canonicalUrl: `${CANONICAL_ORIGIN}/llantas/catalogo/${encodeURIComponent(dynamicLanding.slug)}`,
+        ogImage: DEFAULT_STORE_OG_IMAGE,
+        robots: 'index, follow',
+        faqJsonLd: buildDynamicFaqJsonLd(dynamicLanding, 'tires'),
+      });
+    }
+
+    if (notFoundDynamic) {
+      return applyDynamicHeadTags({
+        title: 'Página no encontrada | JASMAN TIRES',
+        description:
+          'La página solicitada no existe o ya no está disponible en el catálogo de JASMAN TIRES.',
+        canonicalUrl: '',
+        ogImage: DEFAULT_STORE_OG_IMAGE,
+        robots: 'noindex, nofollow',
+        faqJsonLd: null,
+      });
+    }
+
+    return undefined;
+  }, [isDynamicRoute, dynamicLanding, notFoundDynamic]);
+
   return (
     <div style={{ background: '#F5F5F7', minHeight: '100vh', color: C.navy }}>
       <TiendaNavbar />
@@ -47,7 +96,7 @@ export default function CatalogoPreviewPage() {
             style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}
           >
             <Link
-              to="/llantas"
+              to={dynamicLanding ? '/llantas/catalogo' : '/llantas'}
               className="jasman-catalogo-back-pill"
               style={{
                 display: 'inline-flex',
@@ -67,7 +116,8 @@ export default function CatalogoPreviewPage() {
                 textDecoration: 'none',
               }}
             >
-              <ArrowLeft size={14} color={C.red} /> Inicio Tienda
+              <ArrowLeft size={14} color={C.red} />{' '}
+              {dynamicLanding ? 'Catálogo General' : 'Inicio Tienda'}
             </Link>
           </div>
 
@@ -110,11 +160,131 @@ export default function CatalogoPreviewPage() {
         </div>
       </div>
 
-      {/* Full Interactive Catalog with All Tires & Filters */}
-      <TiendaCatalogSection
-        id="catalogo-tienda"
-        isFullCatalogPage={true}
-      />
+      {isDynamicRoute && loadingDynamic && !dynamicLanding ? (
+        <div
+          style={{
+            minHeight: '60vh',
+            display: 'flex',
+            flexDirection: 'column',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: '80px 24px',
+          }}
+        >
+          <div
+            style={{
+              width: 38,
+              height: 38,
+              borderRadius: '50%',
+              border: '3px solid rgba(26,31,54,0.12)',
+              borderTopColor: C.red,
+              animation: 'jasmanTiresDynSpin 0.8s linear infinite',
+              marginBottom: 14,
+            }}
+          />
+          <span
+            style={{
+              fontFamily: F.heading,
+              fontSize: 12,
+              fontWeight: 800,
+              letterSpacing: '0.12em',
+              textTransform: 'uppercase',
+              color: '#64748B',
+            }}
+          >
+            Cargando catálogo JASMAN Tires...
+          </span>
+          <style>{`@keyframes jasmanTiresDynSpin { to { transform: rotate(360deg); } }`}</style>
+        </div>
+      ) : isDynamicRoute && notFoundDynamic && !dynamicLanding ? (
+        <div
+          style={{
+            maxWidth: 620,
+            margin: '48px auto 96px',
+            padding: '44px 32px',
+            borderRadius: 28,
+            background: '#FFFFFF',
+            border: '1px solid rgba(26, 31, 54, 0.08)',
+            boxShadow: '0 14px 40px rgba(26, 31, 54, 0.05)',
+            textAlign: 'center',
+          }}
+        >
+          <span
+            style={{
+              fontFamily: F.heading,
+              fontSize: 11,
+              fontWeight: 800,
+              letterSpacing: '0.16em',
+              textTransform: 'uppercase',
+              color: C.red,
+            }}
+          >
+            JASMAN TIRES · 404
+          </span>
+          <h1
+            style={{
+              fontFamily: F.heading,
+              fontSize: 'clamp(1.6rem, 3vw, 2.1rem)',
+              fontWeight: 900,
+              color: C.navy,
+              margin: '10px 0 12px',
+            }}
+          >
+            Esta página del catálogo no está disponible
+          </h1>
+          <p
+            style={{
+              fontSize: 14.5,
+              color: '#475569',
+              lineHeight: 1.65,
+              margin: '0 0 24px',
+            }}
+          >
+            Explora nuestro catálogo oficial de llantas con envío gratis a todo México e
+            instalación en más de 70 sucursales JASMAN.
+          </p>
+          <Link
+            to="/llantas/catalogo"
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 8,
+              padding: '13px 26px',
+              borderRadius: 14,
+              background: C.red,
+              color: '#FFFFFF',
+              fontFamily: F.heading,
+              fontWeight: 800,
+              fontSize: 13.5,
+              textDecoration: 'none',
+            }}
+          >
+            Ver catálogo de llantas <ArrowRight size={16} />
+          </Link>
+        </div>
+      ) : (
+        <>
+          {/* Full Interactive Catalog with Dynamic Hook & Excerpt on top when active */}
+          <TiendaCatalogSection
+            id="catalogo-tienda"
+            isFullCatalogPage={true}
+            dynamicLanding={dynamicLanding}
+          />
+
+          {/* Dynamic 32-State Vector Map + SEO Paragraph + 8 JASMAN Tires FAQs + CTA */}
+          {dynamicLanding && (
+            <DynamicLocationSeoSections
+              landing={dynamicLanding}
+              kind="tires"
+              onPrimaryAction={() => {
+                const el = document.getElementById('catalogo-tienda');
+                if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+              }}
+            />
+          )}
+        </>
+      )}
+
       <style>{`
         @media (max-width: 640px) {
           .jasman-catalogo-top-header {
@@ -159,4 +329,3 @@ export default function CatalogoPreviewPage() {
     </div>
   );
 }
-

@@ -12,10 +12,13 @@
  *  - /sitemap-productos.xml          -> Live visible Wix Stores products (/llantas/producto/:slug)
  */
 
+import { Buffer } from 'node:buffer';
+import { gzipSync } from 'node:zlib';
 import { createClient, OAuthStrategy } from '@wix/sdk';
 import { items } from '@wix/data';
 import { servicios, paquetes } from '../src/data/serviciosData.js';
 import { sucursales } from '../src/data/sucursalesData.js';
+import { fetchAllDynamicSitemapSlugs } from '../src/services/dynamicSeoService.js';
 
 const WIX_CLIENT_ID = '5aabc542-16cf-44de-bedf-d8eb7ad08c46';
 const DEFAULT_ORIGIN = 'https://www.jasman.com.mx';
@@ -23,6 +26,7 @@ const DEFAULT_ORIGIN = 'https://www.jasman.com.mx';
 const CHILD_SITEMAPS = [
   '/sitemap-paginas.xml',
   '/sitemap-servicios.xml',
+  '/sitemap-servicios-dinamicos.xml',
   '/sitemap-sucursales.xml',
   '/sitemap-sucursal-servicios.xml',
   '/sitemap-promocion.xml',
@@ -218,11 +222,12 @@ function renderUrlsetXml(entries) {
   ].join('\n');
 }
 
-function renderSitemapIndexXml(origin, todayIso) {
+function renderSitemapIndexXml(origin, todayIso, extraPaths = []) {
+  const allPaths = [...CHILD_SITEMAPS, ...extraPaths];
   return [
     '<?xml version="1.0" encoding="UTF-8"?>',
     '<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
-    ...CHILD_SITEMAPS.map(
+    ...allPaths.map(
       (path) =>
         `  <sitemap>\n    <loc>${escapeXml(`${origin}${path}`)}</loc>\n    <lastmod>${escapeXml(todayIso)}</lastmod>\n  </sitemap>`
     ),
@@ -429,6 +434,42 @@ const SITEMAP_BUILDERS = {
 
     return renderUrlsetXml(entries);
   },
+
+  'servicios-dinamicos': async ({ origin, todayIso }) => {
+    const slugs = await fetchAllDynamicSitemapSlugs('servicios', 50000);
+    const seen = new Set();
+    const parts = [
+      '<?xml version="1.0" encoding="UTF-8"?>',
+      '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
+    ];
+    for (const rawSlug of slugs) {
+      const slug = String(rawSlug || '').trim();
+      if (!slug || seen.has(slug)) continue;
+      seen.add(slug);
+      const loc = escapeXml(`${origin}/servicios/${encodeURIComponent(slug)}`);
+      parts.push(`  <url><loc>${loc}</loc><lastmod>${todayIso}</lastmod></url>`);
+    }
+    parts.push('</urlset>');
+    return parts.join('\n');
+  },
+
+  'llantas-dinamicas': async ({ origin, todayIso }) => {
+    const slugs = await fetchAllDynamicSitemapSlugs('tires', 50000);
+    const seen = new Set();
+    const parts = [
+      '<?xml version="1.0" encoding="UTF-8"?>',
+      '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
+    ];
+    for (const rawSlug of slugs) {
+      const slug = String(rawSlug || '').trim();
+      if (!slug || seen.has(slug)) continue;
+      seen.add(slug);
+      const loc = escapeXml(`${origin}/llantas/catalogo/${encodeURIComponent(slug)}`);
+      parts.push(`  <url><loc>${loc}</loc><lastmod>${todayIso}</lastmod></url>`);
+    }
+    parts.push('</urlset>');
+    return parts.join('\n');
+  },
 };
 
 export default async function handler(req, res) {
@@ -443,7 +484,12 @@ export default async function handler(req, res) {
 
   let xml;
   if (!sitemapType || sitemapType === 'index') {
-    xml = renderSitemapIndexXml(origin, todayIso);
+    const tiresPreview = await fetchAllDynamicSitemapSlugs('tires', 1).catch(() => []);
+    const extraSitemaps =
+      Array.isArray(tiresPreview) && tiresPreview.length > 0
+        ? ['/sitemap-llantas-dinamicas.xml']
+        : [];
+    xml = renderSitemapIndexXml(origin, todayIso, extraSitemaps);
   } else if (SITEMAP_BUILDERS[sitemapType]) {
     xml = await SITEMAP_BUILDERS[sitemapType]({ origin, todayIso });
   } else {
@@ -451,7 +497,15 @@ export default async function handler(req, res) {
   }
 
   res.setHeader('Content-Type', 'application/xml; charset=utf-8');
-  res.setHeader('Cache-Control', 'public, s-maxage=3600, stale-while-revalidate=86400');
+  res.setHeader('Cache-Control', 'public, s-maxage=900, stale-while-revalidate=3600');
+  res.setHeader('Vary', 'Accept-Encoding');
   if (req.method === 'HEAD') return res.status(200).end();
+
+  const acceptEncoding = String(req.headers?.['accept-encoding'] || '');
+  if (/\bgzip\b/i.test(acceptEncoding) && xml.length > 32768) {
+    res.setHeader('Content-Encoding', 'gzip');
+    return res.status(200).send(gzipSync(Buffer.from(xml, 'utf8')));
+  }
+
   return res.status(200).send(xml);
 }

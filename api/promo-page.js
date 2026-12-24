@@ -20,7 +20,16 @@ import {
   buildProductSeoMeta,
   resolveSeoForLocation,
 } from '../src/data/seoMetadata.js';
-import { buildProductJsonLd, injectSeoIntoHtml } from '../src/data/seoHtmlInjector.js';
+import { servicios, paquetes } from '../src/data/serviciosData.js';
+import {
+  buildProductJsonLd,
+  buildServiceJsonLd,
+  injectSeoIntoHtml,
+} from '../src/data/seoHtmlInjector.js';
+import {
+  buildDynamicFaqJsonLd,
+  fetchDynamicLandingBySlug,
+} from '../src/services/dynamicSeoService.js';
 
 const WIX_API_BASE = 'https://www.wixapis.com';
 const WIX_CLIENT_ID = '5aabc542-16cf-44de-bedf-d8eb7ad08c46';
@@ -574,6 +583,132 @@ export default async function handler(req, res) {
     res.setHeader('Content-Type', 'text/html; charset=utf-8');
     res.setHeader('Cache-Control', 'public, s-maxage=300, stale-while-revalidate=3600');
     return res.status(200).send(html);
+  }
+
+  // 4b. Dynamic JASMAN Tires Catalog Landing (/llantas/catalogo/:slug or /landing-tienda-preview/catalogo/:slug)
+  if (
+    lowerPathname.startsWith('/llantas/catalogo/') ||
+    lowerPathname.startsWith('/landing-tienda-preview/catalogo/')
+  ) {
+    const isPreview = lowerPathname.startsWith('/landing-tienda-preview/');
+    const subParts = cleanPathname
+      .replace(/^\/(?:llantas|landing-tienda-preview)\/catalogo\//i, '')
+      .split('/')
+      .filter(Boolean);
+    if (subParts.length !== 1) {
+      return sendNotFoundHtml(res, templateHtml, {
+        title: 'Página no encontrada | JASMAN TIRES',
+        description:
+          'La página solicitada no existe o ya no está disponible en el catálogo de JASMAN TIRES.',
+        isStore: true,
+      });
+    }
+
+    const hit = await fetchDynamicLandingBySlug(subParts[0], 'tires');
+    if (!hit) {
+      return sendNotFoundHtml(res, templateHtml, {
+        title: 'Página no encontrada | JASMAN TIRES',
+        description:
+          'La página solicitada no existe o ya no está disponible en el catálogo de JASMAN TIRES.',
+        isStore: true,
+      });
+    }
+
+    const safeJson = JSON.stringify(hit).replace(/</g, '\\u003c');
+    const html = injectSeoIntoHtml(templateHtml, {
+      title: hit.tituloSeo,
+      description: hit.metadescripcion,
+      canonicalUrl: `${DEFAULT_ORIGIN}/llantas/catalogo/${encodeURIComponent(hit.slug)}`,
+      ogImage: DEFAULT_STORE_OG_IMAGE,
+      robots: isPreview ? 'noindex, follow' : 'index, follow',
+      jsonLd: buildDynamicFaqJsonLd(hit, 'tires'),
+      extraHeadScript: `<script>window.__INITIAL_DYNAMIC_LANDING__=${safeJson};</script>`,
+    });
+    res.setHeader('Content-Type', 'text/html; charset=utf-8');
+    res.setHeader('Cache-Control', 'public, s-maxage=300, stale-while-revalidate=3600');
+    return res.status(200).send(html);
+  }
+
+  // 4c. Dynamic JASMAN Automotriz Services Landing (/servicios/:slug, /servicios/:landingSlug/:serviceSlug, /ciudad/*)
+  if (lowerPathname.startsWith('/servicios/') || lowerPathname.startsWith('/ciudad/')) {
+    const isCiudadAlias = lowerPathname.startsWith('/ciudad/');
+    const subParts = cleanPathname
+      .replace(/^\/(?:servicios|ciudad)\//i, '')
+      .split('/')
+      .filter(Boolean);
+
+    if (subParts.length === 1) {
+      const hit = await fetchDynamicLandingBySlug(subParts[0], 'servicios');
+      if (!hit) {
+        return sendNotFoundHtml(res, templateHtml, {
+          title: 'Servicio o ubicación no encontrada | JASMAN Automotriz',
+          description:
+            'La página de servicio solicitada no existe o ya no está disponible en JASMAN Automotriz.',
+        });
+      }
+
+      const safeJson = JSON.stringify(hit).replace(/</g, '\\u003c');
+      const html = injectSeoIntoHtml(templateHtml, {
+        title: hit.tituloSeo,
+        description: hit.metadescripcion,
+        canonicalUrl: `${DEFAULT_ORIGIN}/servicios/${encodeURIComponent(hit.slug)}`,
+        ogImage: DEFAULT_OG_IMAGE,
+        robots: isCiudadAlias ? 'noindex, follow' : 'index, follow',
+        jsonLd: buildDynamicFaqJsonLd(hit, 'servicios'),
+        extraHeadScript: `<script>window.__INITIAL_DYNAMIC_LANDING__=${safeJson};</script>`,
+      });
+      res.setHeader('Content-Type', 'text/html; charset=utf-8');
+      res.setHeader('Cache-Control', 'public, s-maxage=300, stale-while-revalidate=3600');
+      return res.status(200).send(html);
+    }
+
+    if (subParts.length === 2) {
+      const [rawLandingSlug, rawServiceSlug] = subParts;
+      const cleanSrvSlug = String(rawServiceSlug || '').trim().toLowerCase();
+      const matchedService = [...servicios, ...paquetes].find(
+        (sv) => sv.slug === cleanSrvSlug
+      );
+      if (!matchedService) {
+        return sendNotFoundHtml(res, templateHtml, {
+          title: 'Servicio no encontrado | JASMAN Automotriz',
+          description:
+            'El servicio solicitado no existe o ya no está disponible en JASMAN Automotriz.',
+        });
+      }
+
+      const hit = await fetchDynamicLandingBySlug(rawLandingSlug, 'servicios');
+      if (!hit) {
+        return sendNotFoundHtml(res, templateHtml, {
+          title: 'Ubicación no encontrada | JASMAN Automotriz',
+          description:
+            'La ubicación solicitada no existe o ya no está disponible en JASMAN Automotriz.',
+        });
+      }
+
+      const landingTitle = hit.tituloPagina || hit.titulo || 'JASMAN Automotriz';
+      const safeJson = JSON.stringify(hit).replace(/</g, '\\u003c');
+      const html = injectSeoIntoHtml(templateHtml, {
+        title: `${matchedService.title} en ${hit.zona} — ${landingTitle} | JASMAN Automotriz`,
+        description: `${matchedService.description} Solicita ${matchedService.title} en ${hit.zona} con JASMAN Automotriz (${landingTitle}). Escaneo de 72 puntos y garantía por escrito.`,
+        canonicalUrl: `${DEFAULT_ORIGIN}/servicios/${encodeURIComponent(hit.slug)}/${encodeURIComponent(matchedService.slug)}`,
+        ogImage: DEFAULT_OG_IMAGE,
+        robots: isCiudadAlias ? 'noindex, follow' : 'index, follow',
+        jsonLd: [
+          buildServiceJsonLd({
+            title: `${matchedService.title} en ${hit.zona}`,
+            description: matchedService.description,
+            slug: `${hit.slug}/${matchedService.slug}`,
+          }),
+          buildDynamicFaqJsonLd(hit, 'servicios'),
+        ],
+        extraHeadScript: `<script>window.__INITIAL_DYNAMIC_LANDING__=${safeJson};</script>`,
+      });
+      res.setHeader('Content-Type', 'text/html; charset=utf-8');
+      res.setHeader('Cache-Control', 'public, s-maxage=300, stale-while-revalidate=3600');
+      return res.status(200).send(html);
+    }
+
+    return sendNotFoundHtml(res, templateHtml, {});
   }
 
   // 5. Known structured prefixes with invalid/unknown params -> 404 (not promotional catch-all)

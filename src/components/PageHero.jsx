@@ -2,7 +2,7 @@ import { C, F } from '../hooks/useAnimations';
 import { ChevronRight } from 'lucide-react';
 import { Link } from 'react-router-dom';
 
-export default function PageHero({ tag, title, highlight, subtitle, breadcrumbs = [], image }) {
+export default function PageHero({ tag, title, highlight, subtitle, breadcrumbs = [], image, children = null }) {
   return (
     <section style={{
       position: 'relative', minHeight: 420, display: 'flex', alignItems: 'center',
@@ -75,11 +75,12 @@ export default function PageHero({ tag, title, highlight, subtitle, breadcrumbs 
         </h1>
         {subtitle && (
           <p style={{
-            fontSize: 18, color: 'rgba(255,255,255,0.55)', lineHeight: 1.75,
-            maxWidth: 600, opacity: 0,
+            fontSize: 18, color: 'rgba(255,255,255,0.68)', lineHeight: 1.72,
+            maxWidth: 680, opacity: 0,
             animation: 'heroFadeUp 0.7s 0.5s cubic-bezier(0.16,1,0.3,1) forwards',
           }}>{subtitle}</p>
         )}
+        {children}
       </div>
     </section>
   );

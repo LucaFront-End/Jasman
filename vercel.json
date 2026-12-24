@@ -29,6 +29,14 @@
       "destination": "/api/sitemap?type=servicios"
     },
     {
+      "source": "/sitemap-servicios-dinamicos.xml",
+      "destination": "/api/sitemap?type=servicios-dinamicos"
+    },
+    {
+      "source": "/sitemap-llantas-dinamicas.xml",
+      "destination": "/api/sitemap?type=llantas-dinamicas"
+    },
+    {
       "source": "/sitemap-sucursales.xml",
       "destination": "/api/sitemap?type=sucursales"
     },

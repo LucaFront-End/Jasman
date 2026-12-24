@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
-import { Routes, Route, useLocation } from 'react-router-dom';
+import { Routes, Route, useLocation, useParams } from 'react-router-dom';
+import { servicios, paquetes } from './data/serviciosData';
 import Navbar from './components/Navbar';
 import Footer from './components/Footer';
 import ScrollProgress from './components/ScrollProgress';
@@ -36,6 +37,24 @@ function ScrollToTop() {
     window.scrollTo(0, 0);
   }, [pathname]);
   return null;
+}
+
+const STATIC_SERVICE_SLUGS = new Set(
+  [...servicios, ...paquetes].map((s) => String(s.slug || '').toLowerCase())
+);
+
+function ServiciosSlugRouter() {
+  const { slug } = useParams();
+  const clean = String(slug || '').trim().toLowerCase();
+  if (STATIC_SERVICE_SLUGS.has(clean)) {
+    return <ServicioDetailPage />;
+  }
+  return <ServiciosPage dynamicSlug={slug} />;
+}
+
+function CiudadSlugRouter() {
+  const { slug } = useParams();
+  return <ServiciosPage dynamicSlug={slug} />;
 }
 
 export default function App() {
@@ -119,6 +138,7 @@ export default function App() {
           <Route path="/llantas-negro" element={<LandingTiendaPreviewPage darkTheme="obsidian" />} />
           <Route path="/llantas-negro-suave" element={<LandingTiendaPreviewPage darkTheme="charcoal" />} />
           <Route path="/llantas/catalogo" element={<CatalogoPreviewPage />} />
+          <Route path="/llantas/catalogo/:slug" element={<CatalogoPreviewPage />} />
           <Route path="/llantas/producto/:id" element={<ProductoPreviewPage />} />
           <Route path="/llantas/cuenta" element={<CuentaPreviewPage />} />
           <Route path="/llantas/thank-you" element={<ThankYouPage />} />
@@ -156,7 +176,10 @@ export default function App() {
           {/* Main corporate site routes */}
           <Route path="/nosotros" element={<NosotrosPage />} />
           <Route path="/servicios" element={<ServiciosPage />} />
-          <Route path="/servicios/:slug" element={<ServicioDetailPage />} />
+          <Route path="/servicios/:slug" element={<ServiciosSlugRouter />} />
+          <Route path="/servicios/:landingSlug/:slug" element={<ServicioDetailPage />} />
+          <Route path="/ciudad/:slug" element={<CiudadSlugRouter />} />
+          <Route path="/ciudad/:landingSlug/:slug" element={<ServicioDetailPage />} />
           <Route path="/sucursales" element={<SucursalesPage />} />
           <Route path="/sucursales/:slug" element={<SucursalDetailPage />} />
           <Route path="/sucursales/:branchSlug/:slug" element={<ServicioDetailPage />} />
@@ -183,6 +206,10 @@ export default function App() {
           />
           <Route
             path="/landing-tienda-preview/catalogo"
+            element={<CatalogoPreviewPage />}
+          />
+          <Route
+            path="/landing-tienda-preview/catalogo/:slug"
             element={<CatalogoPreviewPage />}
           />
           <Route

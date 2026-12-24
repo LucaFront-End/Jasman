@@ -1,21 +1,42 @@
+import { useSyncExternalStore } from 'react';
 import { useLocation } from 'react-router-dom';
 import { F } from '../hooks/useAnimations';
 import { sucursales as staticSucursales } from '../data/sucursalesData';
 import { servicios, paquetes } from '../data/serviciosData';
 import { useWixSucursales } from '../hooks/useWixSucursales';
 import {
+  getActiveDynamicLandingContext,
+  subscribeActiveDynamicLandingContext,
+} from '../services/dynamicSeoService';
+import {
   DEFAULT_WHATSAPP_PHONE,
   buildBranchGeneralWhatsAppUrl,
   buildBranchServiceWhatsAppUrl,
+  buildDynamicLandingWhatsAppUrl,
+  buildDynamicServiceWhatsAppUrl,
+  buildServiceWhatsAppUrl,
 } from '../utils/whatsappLinks';
+
+const getServerDynamicSnapshot = () => null;
 
 export default function FloatingWhatsAppButton() {
   const { pathname } = useLocation();
   const isFlotillas = pathname.startsWith('/flotillas');
   const sucursales = useWixSucursales(staticSucursales);
+  const dynamicCtx = useSyncExternalStore(
+    subscribeActiveDynamicLandingContext,
+    getActiveDynamicLandingContext,
+    getServerDynamicSnapshot
+  );
 
   let whatsappUrl = '';
-  if (pathname.startsWith('/sucursales/')) {
+  if (dynamicCtx?.landing) {
+    const landingTitle =
+      dynamicCtx.landing.tituloPagina || dynamicCtx.landing.titulo || 'JASMAN Automotriz';
+    whatsappUrl = dynamicCtx.serviceTitle
+      ? buildDynamicServiceWhatsAppUrl(dynamicCtx.serviceTitle, landingTitle)
+      : buildDynamicLandingWhatsAppUrl(landingTitle);
+  } else if (pathname.startsWith('/sucursales/')) {
     const parts = pathname.replace(/^\/sucursales\//, '').split('/').filter(Boolean);
     const branchSlug = parts[0] || '';
     const serviceSlug = parts[1] || '';
@@ -27,6 +48,16 @@ export default function FloatingWhatsAppButton() {
       whatsappUrl = matchedService
         ? buildBranchServiceWhatsAppUrl(branch, matchedService.title)
         : buildBranchGeneralWhatsAppUrl(branch);
+    }
+  } else if (pathname.startsWith('/servicios/')) {
+    const parts = pathname.replace(/^\/servicios\//, '').split('/').filter(Boolean);
+    if (parts.length === 1) {
+      const matchedService = [...servicios, ...paquetes].find(
+        (sv) => sv.slug === parts[0]
+      );
+      if (matchedService) {
+        whatsappUrl = buildServiceWhatsAppUrl(matchedService.title);
+      }
     }
   }
 

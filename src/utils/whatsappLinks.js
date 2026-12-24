@@ -98,6 +98,28 @@ export function buildServiceWhatsAppUrl(serviceTitle) {
 }
 
 /**
+ * Builds a general WhatsApp inquiry URL for a dynamic SEO landing page ("Titulo").
+ * Always sends to +5215510024945.
+ */
+export function buildDynamicLandingWhatsAppUrl(landingTitle) {
+  const cleanTitle = String(landingTitle || 'JASMAN Automotriz').trim();
+  const msg = `SW- Hola quisiera más información de "${cleanTitle}"`;
+  return `https://api.whatsapp.com/send/?phone=${DEFAULT_WHATSAPP_PHONE}&text=${encodeURIComponent(msg)}`;
+}
+
+/**
+ * Builds a WhatsApp inquiry URL when clicking a specific service inside a dynamic SEO landing page.
+ * Structure: SW- Hola quisiera más información de "Servicio" en relación con "Titulo"
+ * Always sends to +5215510024945.
+ */
+export function buildDynamicServiceWhatsAppUrl(serviceTitle, landingTitle) {
+  const cleanService = String(serviceTitle || 'Servicio Automotriz').trim();
+  const cleanLanding = String(landingTitle || 'JASMAN Automotriz').trim();
+  const msg = `SW- Hola quisiera más información de "${cleanService}" en relación con "${cleanLanding}"`;
+  return `https://api.whatsapp.com/send/?phone=${DEFAULT_WHATSAPP_PHONE}&text=${encodeURIComponent(msg)}`;
+}
+
+/**
  * Builds a WhatsApp quote URL for the online tire store marquee/navbar.
  */
 export function buildStoreQuoteWhatsAppUrl() {
