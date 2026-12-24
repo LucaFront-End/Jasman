@@ -62,6 +62,44 @@ function formatStateHeader(stateObj) {
   return `ESTADO DE ${stateObj.name.toUpperCase()}`;
 }
 
+/**
+ * Splits a dense single-block SEO paragraph into 2 balanced, airy paragraphs
+ * (matching Hagash's two-paragraph editorial layout) while preserving explicit \n\n breaks.
+ */
+function splitIntoBalancedParagraphs(rawText = '') {
+  const explicit = String(rawText || '')
+    .split(/\n{2,}|\r\n\r\n/)
+    .map((p) => p.trim())
+    .filter(Boolean);
+  if (explicit.length !== 1) return explicit;
+
+  const single = explicit[0];
+  const sentences = single
+    .split(/(?<=[.!?])\s+(?=[A-ZÁÉÍÓÚÑ¿¡])/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+
+  if (sentences.length < 3) return [single];
+
+  const totalLen = single.length;
+  let acc = 0;
+  let splitIdx = Math.ceil(sentences.length / 2);
+  let bestDiff = Infinity;
+
+  for (let i = 1; i < sentences.length; i++) {
+    acc += sentences[i - 1].length;
+    const diff = Math.abs(acc - totalLen / 2);
+    if (diff < bestDiff) {
+      bestDiff = diff;
+      splitIdx = i;
+    }
+  }
+
+  const firstHalf = sentences.slice(0, splitIdx).join(' ').trim();
+  const secondHalf = sentences.slice(splitIdx).join(' ').trim();
+  return firstHalf && secondHalf ? [firstHalf, secondHalf] : [single];
+}
+
 export function MexicoDynamicStateMap({
   ciudad = '',
   estado = '',
@@ -82,7 +120,7 @@ export function MexicoDynamicStateMap({
       const cx = (b[0] + b[2]) / 2;
       const cy = (b[1] + b[3]) / 2;
       const aspect = 1000 / 680;
-      const targetH = Math.max(bh * 1.9, (bw * 1.9) / aspect, 48);
+      const targetH = Math.max(bh * 1.9, (bw * 1.9) / aspect, 46);
       const targetW = targetH * aspect;
       let vx = cx - targetW / 2;
       let vy = cy - targetH / 2;
@@ -126,36 +164,34 @@ export function MexicoDynamicStateMap({
     <div
       className="jasman-seo-map-card"
       style={{
-        position: 'relative',
+        background:
+          'linear-gradient(160deg, rgba(255, 255, 255, 0.045) 0%, rgba(255, 255, 255, 0.015) 100%)',
+        border: '1px solid rgba(255, 255, 255, 0.11)',
         borderRadius: 24,
-        background: 'linear-gradient(155deg, rgba(255,255,255,0.06) 0%, rgba(255,255,255,0.02) 100%)',
-        border: '1px solid rgba(255,255,255,0.12)',
-        boxShadow: '0 24px 60px rgba(0, 0, 0, 0.35)',
-        overflow: 'hidden',
-        display: 'flex',
-        flexDirection: 'column',
+        padding: '1.25rem',
+        boxShadow:
+          '0 24px 60px rgba(0, 0, 0, 0.48), inset 0 1px 0 rgba(255, 255, 255, 0.08)',
+        backdropFilter: 'blur(12px)',
       }}
     >
-      {/* Header */}
+      {/* Top Minimal Header (Hagash style) */}
       <div
         style={{
-          padding: '16px 22px',
-          borderBottom: '1px solid rgba(255,255,255,0.08)',
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'space-between',
           gap: 12,
-          flexWrap: 'wrap',
+          marginBottom: '0.85rem',
         }}
       >
         <span
           style={{
-            fontFamily: F.heading,
-            fontSize: 11,
-            fontWeight: 800,
-            letterSpacing: '0.14em',
+            fontFamily: F.body,
+            fontSize: 11.5,
+            fontWeight: 600,
+            letterSpacing: '0.12em',
             textTransform: 'uppercase',
-            color: 'rgba(255,255,255,0.72)',
+            color: 'rgba(255, 255, 255, 0.62)',
           }}
         >
           {stateHeader}
@@ -164,43 +200,43 @@ export function MexicoDynamicStateMap({
           style={{
             display: 'inline-flex',
             alignItems: 'center',
-            gap: 7,
-            padding: '4px 12px',
-            borderRadius: 9999,
-            background: 'rgba(34, 197, 94, 0.14)',
-            border: '1px solid rgba(34, 197, 94, 0.28)',
-            color: '#4ADE80',
-            fontFamily: F.heading,
-            fontSize: 11,
-            fontWeight: 700,
+            gap: 6,
+            fontFamily: F.body,
+            fontSize: 11.5,
+            fontWeight: 500,
+            color: '#34D399',
           }}
         >
           <span
             style={{
-              width: 7,
-              height: 7,
+              width: 6,
+              height: 6,
               borderRadius: '50%',
-              background: '#22C55E',
-              boxShadow: '0 0 10px #22C55E',
+              background: '#34D399',
+              boxShadow: '0 0 8px #34D399',
             }}
           />
           {isTires
-            ? 'Envío Gratis Activo'
+            ? 'Envío gratis activo'
             : isFlotillas
-              ? 'Cobertura Flotillas'
-              : 'Cobertura JASMAN'}
+              ? 'Red empresarial activa'
+              : 'Cobertura activa'}
         </span>
       </div>
 
-      {/* Interactive SVG Viewport */}
+      {/* Inner Rounded Radar-Grid SVG Viewport */}
       <div
+        className="jasman-seo-map-viewport"
         style={{
           position: 'relative',
           width: '100%',
-          aspectRatio: '1000 / 650',
-          minHeight: 270,
+          aspectRatio: '1000 / 680',
+          borderRadius: 16,
+          overflow: 'hidden',
           background:
-            'radial-gradient(circle at 50% 48%, rgba(196, 30, 36, 0.16) 0%, rgba(13, 17, 33, 0.4) 72%)',
+            'linear-gradient(rgba(255, 255, 255, 0.028) 1px, transparent 1px), linear-gradient(90deg, rgba(255, 255, 255, 0.028) 1px, transparent 1px), radial-gradient(circle at 50% 50%, rgba(229, 57, 53, 0.14), rgba(5, 10, 20, 0.9) 76%)',
+          backgroundSize: '28px 28px, 28px 28px, 100% 100%',
+          border: '1px solid rgba(255, 255, 255, 0.06)',
         }}
       >
         <svg
@@ -213,16 +249,16 @@ export function MexicoDynamicStateMap({
         >
           <defs>
             <linearGradient id={gradId} x1="0%" y1="0%" x2="100%" y2="100%">
-              <stop offset="0%" stopColor="rgba(230, 57, 70, 0.72)" />
-              <stop offset="100%" stopColor="rgba(196, 30, 36, 0.36)" />
+              <stop offset="0%" stopColor="rgba(229, 57, 53, 0.56)" />
+              <stop offset="100%" stopColor="rgba(255, 90, 101, 0.25)" />
             </linearGradient>
             <filter id={glowId} x="-25%" y="-25%" width="150%" height="150%">
               <feDropShadow
                 dx="0"
                 dy="0"
-                stdDeviation="4.5"
-                floodColor="#E63946"
-                floodOpacity="0.6"
+                stdDeviation="4"
+                floodColor="#E53935"
+                floodOpacity="0.55"
               />
             </filter>
           </defs>
@@ -235,8 +271,16 @@ export function MexicoDynamicStateMap({
               <path
                 key={st.key}
                 d={st.d}
-                fill={activeState ? 'rgba(255,255,255,0.05)' : 'rgba(196,30,36,0.18)'}
-                stroke={activeState ? 'rgba(255,255,255,0.18)' : 'rgba(230,57,70,0.42)'}
+                fill={
+                  activeState
+                    ? 'rgba(255, 255, 255, 0.04)'
+                    : 'rgba(229, 57, 53, 0.16)'
+                }
+                stroke={
+                  activeState
+                    ? 'rgba(255, 255, 255, 0.16)'
+                    : 'rgba(255, 90, 101, 0.36)'
+                }
                 strokeWidth="1"
                 vectorEffect="non-scaling-stroke"
                 strokeLinejoin="round"
@@ -249,64 +293,83 @@ export function MexicoDynamicStateMap({
             <path
               d={activeState.d}
               fill={`url(#${gradId})`}
-              stroke="#FF6B6B"
-              strokeWidth="2.3"
+              stroke="#FF5A65"
+              strokeWidth="2.2"
               vectorEffect="non-scaling-stroke"
               strokeLinejoin="round"
               filter={`url(#${glowId})`}
             />
           )}
 
-          {/* Pin marker */}
+          {/* Radar Pin marker */}
           {activeState && pinPoint ? (
-            <g transform={`translate(${pinPoint[0]},${pinPoint[1]}) scale(${pinScale.toFixed(3)})`}>
+            <g
+              transform={`translate(${pinPoint[0]},${pinPoint[1]}) scale(${pinScale.toFixed(3)})`}
+            >
               <circle
                 className="jasman-map-pin-pulse"
                 cx="0"
                 cy="0"
-                r="8"
-                fill="rgba(230, 57, 70, 0.32)"
-                stroke="#FF6B6B"
+                r="7.5"
+                fill="rgba(255, 90, 101, 0.3)"
+                stroke="#FF5A65"
                 strokeWidth="1.2"
               />
-              <circle cx="0" cy="0" r="5.5" fill="rgba(196, 30, 36, 0.48)" />
-              <circle cx="0" cy="0" r="3.2" fill="#FFFFFF" stroke="#C41E24" strokeWidth="1.6" />
+              <circle cx="0" cy="0" r="5.5" fill="rgba(229, 57, 53, 0.38)" />
+              <circle
+                cx="0"
+                cy="0"
+                r="3.2"
+                fill="#FFFFFF"
+                stroke="#E53935"
+                strokeWidth="1.6"
+              />
             </g>
           ) : (
             MEXICO_NATIONAL_HUBS.map((hub) =>
               hub.pt ? (
-                <g key={hub.label} transform={`translate(${hub.pt[0]},${hub.pt[1]}) scale(2.5)`}>
+                <g
+                  key={hub.label}
+                  transform={`translate(${hub.pt[0]},${hub.pt[1]}) scale(2.6)`}
+                >
                   <circle
                     className="jasman-map-pin-pulse"
                     cx="0"
                     cy="0"
                     r="6"
-                    fill="rgba(230, 57, 70, 0.3)"
+                    fill="rgba(255, 90, 101, 0.28)"
                   />
-                  <circle cx="0" cy="0" r="2.8" fill="#FFFFFF" stroke="#C41E24" strokeWidth="1.2" />
+                  <circle
+                    cx="0"
+                    cy="0"
+                    r="2.8"
+                    fill="#FFFFFF"
+                    stroke="#E53935"
+                    strokeWidth="1.2"
+                  />
                 </g>
               ) : null
             )
           )}
         </svg>
 
-        {/* Full-Mexico Inset Minimap when zoomed into a state (like Hagash) */}
+        {/* Bottom-Left Full-Mexico Inset Minimap (matching Hagash img1) */}
         {activeState && (
           <div
             aria-hidden="true"
-            title="Ubicación en la República Mexicana"
+            title="Ubicación en México"
             style={{
               position: 'absolute',
-              right: 14,
-              bottom: 14,
-              width: 112,
-              height: 74,
-              padding: 6,
-              borderRadius: 12,
-              background: 'rgba(13, 17, 33, 0.82)',
-              backdropFilter: 'blur(8px)',
-              border: '1px solid rgba(255, 255, 255, 0.16)',
-              boxShadow: '0 8px 20px rgba(0,0,0,0.35)',
+              left: 10,
+              bottom: 10,
+              width: 108,
+              height: 70,
+              padding: 5,
+              borderRadius: 10,
+              background: 'rgba(5, 10, 20, 0.84)',
+              backdropFilter: 'blur(6px)',
+              border: '1px solid rgba(255, 255, 255, 0.14)',
+              pointerEvents: 'none',
             }}
           >
             <svg
@@ -320,8 +383,8 @@ export function MexicoDynamicStateMap({
                   <path
                     key={st.key}
                     d={st.d}
-                    fill={isActive ? '#E63946' : 'rgba(255,255,255,0.16)'}
-                    stroke="rgba(255,255,255,0.24)"
+                    fill={isActive ? '#FF4D5A' : 'rgba(255, 255, 255, 0.14)'}
+                    stroke="rgba(255, 255, 255, 0.22)"
                     strokeWidth="1.2"
                     vectorEffect="non-scaling-stroke"
                   />
@@ -332,31 +395,29 @@ export function MexicoDynamicStateMap({
         )}
       </div>
 
-      {/* Footer */}
+      {/* Bottom Minimal Footer (Hagash style) */}
       <div
         style={{
-          padding: '13px 22px',
-          borderTop: '1px solid rgba(255,255,255,0.08)',
+          marginTop: '0.85rem',
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'space-between',
           gap: 10,
-          fontSize: 12,
-          color: 'rgba(255,255,255,0.68)',
+          fontSize: 12.5,
+          color: 'rgba(255, 255, 255, 0.68)',
           fontFamily: F.body,
         }}
       >
-        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontWeight: 600 }}>
-          <MapPin size={13} color={C.redLight} />
+        <span>
           {zona} ·{' '}
           {isTires
-            ? 'JASMAN Tires'
+            ? 'Cobertura JASMAN Tires'
             : isFlotillas
-              ? 'Flotillas JASMAN'
-              : 'JASMAN Automotriz'}
+              ? 'Cobertura Flotillas JASMAN'
+              : 'Cobertura JASMAN Automotriz'}
         </span>
-        <span style={{ color: 'rgba(255,255,255,0.48)', fontSize: 11.5 }}>
-          +70 sucursales en México
+        <span style={{ color: 'rgba(255, 255, 255, 0.56)' }}>
+          {isTires ? 'Envío a todo México' : '+70 Sucursales'}
         </span>
       </div>
     </div>
@@ -364,10 +425,10 @@ export function MexicoDynamicStateMap({
 }
 
 /**
- * Renders the 3 Hagash-inspired dynamic blocks below Services or Tires Catalog:
- *  1. Dark Editorial SEO Paragraph + 32-State Dynamic Mexico Vector Map
+ * Renders the 3 Hagash-inspired dynamic blocks below Services, Tires Catalog, or Flotillas:
+ *  1. Dark Editorial SEO Paragraph + 32-State Radar Vector Map (Hagash img1 aesthetic adapted to Jasman)
  *  2. 8 Dynamic FAQs Accordion (Hook H2 + Excerpt + 8 Q&As)
- *  3. Dynamic Commercial CTA Banner
+ *  3. Dynamic Commercial CTA Banner + SEO-titled visual card image
  */
 export default function DynamicLocationSeoSections({
   landing,
@@ -387,13 +448,20 @@ export default function DynamicLocationSeoSections({
       : buildAutomotrizDynamicContent(landing);
 
   const landingTitle = landing.tituloPagina || landing.titulo;
+  const seoImageTitle = landing.titulo || landing.tituloPagina;
+  const seoImageSrc = isTires
+    ? '/images/service-tires.png'
+    : isFlotillas
+      ? '/images/timeline-2015-presencia-nacional.jpg'
+      : '/images/home-about-jasman.jpg';
+
   const whatsappUrl = isFlotillas
     ? buildDynamicFlotillasWhatsAppUrl(landing.titulo || landing.tituloPagina)
     : buildDynamicLandingWhatsAppUrl(landingTitle);
-  const paragraphs = String(landing.parrafoSeo || landing.excerpt || '')
-    .split(/\n{2,}|\r\n\r\n/)
-    .map((p) => p.trim())
-    .filter(Boolean);
+
+  const paragraphs = splitIntoBalancedParagraphs(
+    landing.parrafoSeo || landing.excerpt || ''
+  );
 
   const chips = isTires
     ? [
@@ -415,85 +483,116 @@ export default function DynamicLocationSeoSections({
 
   return (
     <>
-      {/* 1. EDITORIAL DARK BAND: SEO PARAGRAPH + 32-STATE VECTOR MAP */}
+      {/* 1. HAGASH-INSPIRED EDITORIAL DARK BAND: SEO PARAGRAPH + 32-STATE RADAR MAP */}
       <section
         id="cobertura-ubicacion"
+        className="jasman-seo-band-section"
         style={{
-          background: 'linear-gradient(135deg, #101426 0%, #1A1F36 60%, #231624 100%)',
-          color: '#FFFFFF',
-          padding: 'clamp(3.5rem, 6.5vw, 5.5rem) 1.5rem',
           position: 'relative',
           overflow: 'hidden',
+          background:
+            'linear-gradient(135deg, #050913 0%, #0A1328 52%, #060A15 100%)',
+          color: '#FFFFFF',
+          padding: 'clamp(4.25rem, 6.5vw, 6.25rem) clamp(1.25rem, 3vw, 2.5rem)',
+          borderTop: '1px solid rgba(255, 255, 255, 0.08)',
+          borderBottom: '1px solid rgba(255, 255, 255, 0.08)',
         }}
       >
+        {/* Ambient Dual Glow Backdrop */}
+        <div
+          aria-hidden="true"
+          style={{
+            position: 'absolute',
+            inset: 0,
+            background:
+              'radial-gradient(ellipse 55% 70% at 82% 45%, rgba(229, 57, 53, 0.16), transparent 70%), radial-gradient(ellipse 45% 60% at 15% 80%, rgba(255, 90, 101, 0.07), transparent 70%)',
+            pointerEvents: 'none',
+          }}
+        />
+
         <div
           className="jasman-seo-editorial-grid"
           style={{
-            maxWidth: 1240,
+            position: 'relative',
+            zIndex: 2,
+            maxWidth: 1160,
             margin: '0 auto',
             display: 'grid',
-            gridTemplateColumns: '1.08fr 0.92fr',
-            gap: 'clamp(28px, 4vw, 52px)',
+            gridTemplateColumns: '1.12fr 0.88fr',
+            gap: 'clamp(2.25rem, 4.2vw, 3.85rem)',
             alignItems: 'center',
           }}
         >
-          {/* Left: Dynamic SEO Paragraph & Trust Chips */}
+          {/* Left: Pill Badge + Editorial Serif-Accent H2 + Left-Bordered 2-Paragraph Copy + Pill Chips */}
           <div>
             <div
               style={{
                 display: 'inline-flex',
                 alignItems: 'center',
                 gap: 8,
-                padding: '7px 16px',
-                borderRadius: 9999,
-                background: 'rgba(196, 30, 36, 0.18)',
-                border: '1px solid rgba(230, 57, 70, 0.34)',
-                color: '#FF8A8A',
-                fontFamily: F.heading,
-                fontSize: 11.5,
-                fontWeight: 800,
-                letterSpacing: '0.1em',
-                textTransform: 'uppercase',
-                marginBottom: 18,
+                padding: '6px 15px',
+                borderRadius: 999,
+                background: 'rgba(229, 57, 53, 0.13)',
+                border: '1px solid rgba(255, 90, 101, 0.3)',
+                color: '#FF9AA2',
+                fontFamily: F.body,
+                fontSize: 13,
+                fontWeight: 500,
+                marginBottom: '1.25rem',
               }}
             >
               <span
                 style={{
-                  width: 7,
-                  height: 7,
+                  width: 8,
+                  height: 8,
                   borderRadius: '50%',
-                  background: C.redLight,
+                  background: '#FF5A65',
+                  boxShadow: '0 0 10px #FF5A65',
+                  flexShrink: 0,
                 }}
               />
-              Cobertura en {landing.zona}
+              <span>Cobertura en {landing.zona}</span>
             </div>
 
             <h2
               style={{
-                fontFamily: F.heading,
-                fontWeight: 900,
-                fontSize: 'clamp(1.75rem, 3.2vw, 2.6rem)',
-                lineHeight: 1.12,
-                letterSpacing: '-0.025em',
+                fontFamily: F.body,
+                fontWeight: 400,
+                fontSize: 'clamp(1.9rem, 2.75vw, 2.7rem)',
+                lineHeight: 1.15,
+                letterSpacing: '-0.02em',
                 color: '#FFFFFF',
-                margin: '0 0 18px',
+                margin: '0 0 1.35rem',
               }}
             >
               {isTires
-                ? 'Tienda de llantas y cobertura en '
+                ? 'Tienda de llantas inteligente en '
                 : isFlotillas
-                  ? 'Soluciones para flotillas empresariales en '
-                  : 'Especialistas automotrices en '}
-              <span style={{ color: C.redLight }}>{landing.zona}</span>
+                  ? 'Gestión de flotillas empresariales en '
+                  : 'Atención automotriz especializada en '}
+              <span
+                style={{
+                  fontFamily: "'Instrument Serif', Georgia, serif",
+                  fontStyle: 'italic',
+                  fontWeight: 400,
+                  fontSize: '1.1em',
+                  color: '#FF5A65',
+                }}
+              >
+                {landing.zona}
+              </span>
             </h2>
 
             <div
               style={{
                 display: 'flex',
                 flexDirection: 'column',
-                gap: 14,
-                fontSize: 15.5,
-                lineHeight: 1.75,
+                gap: 18,
+                paddingLeft: '1.2rem',
+                borderLeft: '2px solid rgba(255, 90, 101, 0.5)',
+                fontSize: 'clamp(0.98rem, 1.06vw, 1.06rem)',
+                lineHeight: 1.82,
+                fontWeight: 300,
                 color: 'rgba(255, 255, 255, 0.8)',
                 fontFamily: F.body,
               }}
@@ -509,8 +608,8 @@ export default function DynamicLocationSeoSections({
               style={{
                 display: 'flex',
                 flexWrap: 'wrap',
-                gap: 10,
-                marginTop: 24,
+                gap: '0.65rem',
+                marginTop: '1.85rem',
               }}
             >
               {chips.map((chip) => {
@@ -522,17 +621,17 @@ export default function DynamicLocationSeoSections({
                       display: 'inline-flex',
                       alignItems: 'center',
                       gap: 7,
-                      padding: '8px 14px',
-                      borderRadius: 12,
-                      background: 'rgba(255, 255, 255, 0.06)',
-                      border: '1px solid rgba(255, 255, 255, 0.12)',
-                      color: 'rgba(255, 255, 255, 0.9)',
-                      fontFamily: F.heading,
-                      fontSize: 12,
-                      fontWeight: 700,
+                      padding: '6px 14px',
+                      borderRadius: 999,
+                      background: 'rgba(255, 255, 255, 0.04)',
+                      border: '1px solid rgba(255, 255, 255, 0.11)',
+                      color: 'rgba(255, 255, 255, 0.78)',
+                      fontFamily: F.body,
+                      fontSize: 12.5,
+                      fontWeight: 400,
                     }}
                   >
-                    <ChipIcon size={14} color={C.redLight} />
+                    <ChipIcon size={13.5} color="#FF5A65" />
                     {chip.text}
                   </span>
                 );
@@ -540,7 +639,7 @@ export default function DynamicLocationSeoSections({
             </div>
           </div>
 
-          {/* Right: Dynamic 32-State Mexico Vector Map */}
+          {/* Right: Dynamic 32-State Mexico Radar Vector Map */}
           <MexicoDynamicStateMap
             ciudad={landing.ciudad}
             estado={landing.estado}
@@ -710,7 +809,7 @@ export default function DynamicLocationSeoSections({
         </div>
       </section>
 
-      {/* 3. DYNAMIC COMMERCIAL CTA SECTION */}
+      {/* 3. DYNAMIC COMMERCIAL CTA SECTION (+ SEO-TITLED FEATURED IMAGE) */}
       <section
         style={{
           padding: 'clamp(3rem, 5.5vw, 4.5rem) 1.5rem',
@@ -720,11 +819,13 @@ export default function DynamicLocationSeoSections({
       >
         <div
           style={{
+            position: 'relative',
+            overflow: 'hidden',
             maxWidth: 1180,
             margin: '0 auto',
             borderRadius: 28,
             padding: 'clamp(32px, 5vw, 52px)',
-            background: `linear-gradient(135deg, ${C.navy} 0%, #1F2542 65%, #3B1522 100%)`,
+            background: `linear-gradient(135deg, ${C.navy} 0%, #171D36 62%, #351320 100%)`,
             color: '#FFFFFF',
             boxShadow: '0 24px 60px rgba(26, 31, 54, 0.18)',
             display: 'flex',
@@ -734,7 +835,29 @@ export default function DynamicLocationSeoSections({
             gap: 28,
           }}
         >
-          <div style={{ flex: '1 1 520px', minWidth: 0 }}>
+          {/* Subtle SEO-Titled Ambient Image for every dynamic landing page */}
+          <img
+            src={seoImageSrc}
+            alt={seoImageTitle}
+            title={seoImageTitle}
+            data-seo-landing-img="true"
+            loading="lazy"
+            style={{
+              position: 'absolute',
+              right: 0,
+              top: 0,
+              width: '46%',
+              height: '100%',
+              objectFit: 'cover',
+              opacity: 0.11,
+              maskImage: 'linear-gradient(to left, rgba(0,0,0,0.85), transparent)',
+              WebkitMaskImage:
+                'linear-gradient(to left, rgba(0,0,0,0.85), transparent)',
+              pointerEvents: 'none',
+            }}
+          />
+
+          <div style={{ position: 'relative', zIndex: 1, flex: '1 1 520px', minWidth: 0 }}>
             <span
               style={{
                 display: 'inline-block',
@@ -782,6 +905,8 @@ export default function DynamicLocationSeoSections({
 
           <div
             style={{
+              position: 'relative',
+              zIndex: 1,
               display: 'flex',
               flexWrap: 'wrap',
               alignItems: 'center',
@@ -870,18 +995,20 @@ export default function DynamicLocationSeoSections({
       </section>
 
       <style>{`
-        @keyframes jasmanPinPulse {
-          0%, 100% { transform: scale(1); opacity: 0.9; }
-          50% { transform: scale(1.55); opacity: 0.25; }
+        @keyframes jasmanRadarPulse {
+          0% { transform: scale(0.7); opacity: 0.92; }
+          75% { transform: scale(2.15); opacity: 0; }
+          100% { transform: scale(2.15); opacity: 0; }
         }
         .jasman-map-pin-pulse {
           transform-box: fill-box;
           transform-origin: center;
-          animation: jasmanPinPulse 2.2s ease-in-out infinite;
+          animation: jasmanRadarPulse 2.2s ease-out infinite;
         }
         @media (max-width: 920px) {
           .jasman-seo-editorial-grid {
             grid-template-columns: minmax(0, 1fr) !important;
+            gap: 2.5rem !important;
           }
         }
         @media (max-width: 640px) {

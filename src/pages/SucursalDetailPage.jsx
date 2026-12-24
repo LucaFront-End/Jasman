@@ -100,6 +100,8 @@ export default function SucursalDetailPage() {
         <img
           src="/images/timeline-2015-presencia-nacional.jpg"
           alt={`Taller Automotriz Jasman Suc. ${branch.name}`}
+          title={`Taller Automotriz Jasman Suc. ${branch.name}`}
+          data-seo-hero-img="true"
           style={{
             position: 'absolute',
             inset: 0,

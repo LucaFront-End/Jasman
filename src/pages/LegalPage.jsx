@@ -200,7 +200,9 @@ export default function LegalPage({ policyKey: propPolicyKey }) {
         {heroImage && (
           <img
             src={heroImage}
-            alt={heroImageAlt}
+            alt={title || heroImageAlt}
+            title={title || heroImageAlt}
+            data-seo-hero-img="true"
             className="jasman-legal-hero-bg-img"
           />
         )}

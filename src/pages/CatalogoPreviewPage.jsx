@@ -42,6 +42,7 @@ export default function CatalogoPreviewPage() {
         description: dynamicLanding.metadescripcion,
         canonicalUrl: `${CANONICAL_ORIGIN}/llantas/catalogo/${encodeURIComponent(dynamicLanding.slug)}`,
         ogImage: DEFAULT_STORE_OG_IMAGE,
+        imageTitle: dynamicLanding.titulo || dynamicLanding.tituloPagina,
         robots: 'index, follow',
         faqJsonLd: buildDynamicFaqJsonLd(dynamicLanding, 'tires'),
       });
@@ -69,6 +70,27 @@ export default function CatalogoPreviewPage() {
       <TiendaAuthModal />
       <FirstPurchasePopup />
       <TiendaLiveChatWidget />
+      <figure
+        aria-hidden="true"
+        style={{ margin: 0, width: 0, height: 0, overflow: 'hidden' }}
+      >
+        <img
+          src="/images/service-tires.png"
+          alt={
+            dynamicLanding
+              ? dynamicLanding.titulo || dynamicLanding.tituloPagina
+              : 'Catálogo de Llantas en México | JASMAN TIRES'
+          }
+          title={
+            dynamicLanding
+              ? dynamicLanding.titulo || dynamicLanding.tituloPagina
+              : 'Catálogo de Llantas en México | JASMAN TIRES'
+          }
+          data-seo-hero-img="true"
+          width="1200"
+          height="630"
+        />
+      </figure>
 
       {/* Minimalist Architectural Top Header for the Full Catalog Page */}
       <div

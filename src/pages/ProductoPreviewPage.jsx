@@ -860,6 +860,8 @@ export default function ProductoPreviewPage() {
                       className="jasman-pdp-main-tire-img"
                       src={activeSlide.url}
                       alt={product.cleanTitle}
+                      title={product.cleanTitle}
+                      data-seo-hero-img="true"
                       onError={(e) => {
                         const imgEl = e.currentTarget;
                         if (imgEl.dataset.fbStep === '1') return;

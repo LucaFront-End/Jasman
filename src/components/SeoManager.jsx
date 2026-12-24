@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { useLocation } from 'react-router-dom';
 import { resolveSeoForLocation } from '../data/seoMetadata';
+import { syncPrimarySeoImageAttributes } from '../services/dynamicSeoService';
 
 function upsertHeadTag(selector, createEl, attrName, value) {
   if (typeof document === 'undefined' || !value) return;
@@ -36,6 +37,7 @@ export default function SeoManager() {
 
     if (seo.title) {
       document.title = seo.title;
+      syncPrimarySeoImageAttributes(seo.title);
       upsertHeadTag(
         'meta[property="og:title"]',
         () => {

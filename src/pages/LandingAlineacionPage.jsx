@@ -1410,7 +1410,9 @@ export default function LandingAlineacionPage({ promoVariant = 'all' }) {
               ) : (
                 <img
                   src={promotion.bannerImage}
-                  alt={`${promotion.headline} Jasman Automotriz`}
+                  alt={promotion.headline || 'Promoción Jasman Automotriz'}
+                  title={promotion.headline || 'Promoción Jasman Automotriz'}
+                  data-seo-hero-img="true"
                   onError={(e) => {
                     e.currentTarget.onerror = null;
                     e.currentTarget.src = '/images/promo-landing-banner.jpg';
@@ -1557,7 +1559,9 @@ export default function LandingAlineacionPage({ promoVariant = 'all' }) {
               ) : (
                 <img
                   src={promotion.bannerImage}
-                  alt={`${promotion.headline} Jasman Automotriz`}
+                  alt={promotion.headline || 'Promoción Jasman Automotriz'}
+                  title={promotion.headline || 'Promoción Jasman Automotriz'}
+                  data-seo-hero-img="true"
                   onError={(e) => {
                     e.currentTarget.onerror = null;
                     e.currentTarget.src = '/images/promo-landing-banner.jpg';

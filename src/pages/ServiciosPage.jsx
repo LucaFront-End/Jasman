@@ -51,6 +51,7 @@ export default function ServiciosPage({ dynamicSlug = '' }) {
         description: dynamicLanding.metadescripcion,
         canonicalUrl: `${CANONICAL_ORIGIN}/servicios/${encodeURIComponent(dynamicLanding.slug)}`,
         ogImage: DEFAULT_OG_IMAGE,
+        imageTitle: dynamicLanding.titulo || dynamicLanding.tituloPagina,
         robots: 'index, follow',
         faqJsonLd: buildDynamicFaqJsonLd(dynamicLanding, 'servicios'),
       });
@@ -209,6 +210,11 @@ export default function ServiciosPage({ dynamicSlug = '' }) {
             : [{ label: 'Servicios' }]
         }
         image="https://images.unsplash.com/photo-1619642751034-765dfdf7c58e?w=1920&q=80"
+        imageTitle={
+          dynamicLanding
+            ? dynamicLanding.titulo || dynamicLanding.tituloPagina
+            : 'Servicios de Taller Mecánico Automotriz | JASMAN'
+        }
       >
         {dynamicLanding && (
           <div

@@ -74,6 +74,7 @@ export default function ServicioDetailPage() {
         description: `${service.description} Solicita ${service.title} en ${dynamicLanding.zona} con JASMAN Automotriz (${landingTitle}). Escaneo de 72 puntos y garantía por escrito.`,
         canonicalUrl: `${CANONICAL_ORIGIN}/servicios/${encodeURIComponent(dynamicLanding.slug)}/${encodeURIComponent(service.slug)}`,
         ogImage: DEFAULT_OG_IMAGE,
+        imageTitle: `${service.title} en ${dynamicLanding.zona}`,
         robots: 'index, follow',
         faqJsonLd: buildDynamicFaqJsonLd(dynamicLanding, 'servicios'),
       });

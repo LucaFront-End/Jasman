@@ -85,6 +85,20 @@ export function escapeHtmlText(str = '') {
     .replace(/>/g, '&gt;');
 }
 
+function replaceRootInnerHtml(html, innerHtml = '') {
+  const rootMarkerRegex =
+    /<!--\s*JASMAN_ROOT_START\s*-->[\s\S]*?<!--\s*JASMAN_ROOT_END\s*-->/i;
+  const wrapped = `<!-- JASMAN_ROOT_START -->${innerHtml}<!-- JASMAN_ROOT_END -->`;
+
+  if (rootMarkerRegex.test(html)) {
+    return html.replace(rootMarkerRegex, wrapped);
+  }
+  return html.replace(
+    /<div\s+id=["']root["']\s*><\/div>/i,
+    `<div id="root">${wrapped}</div>`
+  );
+}
+
 export function injectSeoIntoHtml(templateHtml = '', meta = {}) {
   const block = buildSeoHeadMarkup(meta);
   const markerRegex =
@@ -98,10 +112,16 @@ export function injectSeoIntoHtml(templateHtml = '', meta = {}) {
         .replace('</head>', `    ${block}\n  </head>`);
 
   if (meta.ssrBodyHtml) {
-    nextHtml = nextHtml.replace(
-      /<div\s+id=["']root["']\s*><\/div>/i,
-      `<div id="root">${meta.ssrBodyHtml}</div>`
+    nextHtml = replaceRootInnerHtml(nextHtml, meta.ssrBodyHtml);
+  } else if (meta.title && !/^noindex/i.test(String(meta.robots || ''))) {
+    const safeImgTitle = escapeHtmlAttr(meta.imageTitle || meta.title);
+    const safeImgSrc = escapeHtmlAttr(meta.ogImage || DEFAULT_OG_IMAGE);
+    nextHtml = replaceRootInnerHtml(
+      nextHtml,
+      `<figure aria-hidden="true" style="margin:0;width:0;height:0;overflow:hidden;"><img data-seo-hero-img="true" src="${safeImgSrc}" alt="${safeImgTitle}" title="${safeImgTitle}" width="1200" height="630" /></figure>`
     );
+  } else {
+    nextHtml = replaceRootInnerHtml(nextHtml, '');
   }
 
   return nextHtml;
@@ -112,6 +132,13 @@ export function buildDynamicLandingSsrBodyHtml(landing, content, isLight = false
   const bg = isLight ? '#F5F5F7' : '#0B1120';
   const fg = isLight ? '#1A1F36' : '#FFFFFF';
   const muted = isLight ? '#475569' : 'rgba(255,255,255,0.8)';
+  const imgTitle = landing.titulo || landing.tituloPagina || 'JASMAN Automotriz';
+  const imgSrc =
+    landing.kind === 'tires'
+      ? `${CANONICAL_ORIGIN}/images/service-tires.png`
+      : landing.kind === 'flotillas'
+        ? `${CANONICAL_ORIGIN}/images/timeline-2015-presencia-nacional.jpg`
+        : `${CANONICAL_ORIGIN}/images/home-about-jasman.jpg`;
   const faqHtml = Array.isArray(content?.faqs)
     ? content.faqs
         .map(
@@ -125,9 +152,13 @@ export function buildDynamicLandingSsrBodyHtml(landing, content, isLight = false
 
   return `<main style="background:${bg};color:${fg};min-height:100vh;padding:112px 24px 56px;font-family:Montserrat,Inter,sans-serif;"><div style="max-width:1120px;margin:0 auto;"><h1 style="font-size:34px;line-height:1.15;margin:0 0 16px;">${escapeHtmlText(
     landing.tituloPagina || landing.titulo
-  )}</h1><p style="font-size:16px;line-height:1.65;color:${muted};margin:0 0 28px;">${escapeHtmlText(
+  )}</h1><p style="font-size:16px;line-height:1.65;color:${muted};margin:0 0 24px;">${escapeHtmlText(
     landing.excerpt
-  )}</p><section style="margin-bottom:32px;"><h2 style="font-size:24px;margin:0 0 12px;">Cobertura en ${escapeHtmlText(
+  )}</p><img data-seo-hero-img="true" src="${escapeHtmlAttr(
+    imgSrc
+  )}" alt="${escapeHtmlAttr(imgTitle)}" title="${escapeHtmlAttr(
+    imgTitle
+  )}" width="1200" height="630" style="width:100%;max-width:720px;height:auto;border-radius:16px;margin:0 0 28px;display:block;" /><section style="margin-bottom:32px;"><h2 style="font-size:24px;margin:0 0 12px;">Cobertura en ${escapeHtmlText(
     landing.zona
   )}</h2><p style="font-size:15px;line-height:1.7;color:${muted};margin:0;">${escapeHtmlText(
     landing.parrafoSeo

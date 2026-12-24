@@ -54,7 +54,9 @@ export default function Hero() {
       {/* Poster image (fallback while video loads) */}
       <img
         src={heroContent.videoPoster}
-        alt=""
+        alt="JASMAN | Taller Mecánico Automotriz #1 de México"
+        title="JASMAN | Taller Mecánico Automotriz #1 de México"
+        data-seo-hero-img="true"
         style={{
           position: 'absolute', inset: '-8%', width: '116%', height: '116%',
           objectFit: 'cover', zIndex: 0,

@@ -2,18 +2,36 @@ import { C, F } from '../hooks/useAnimations';
 import { ChevronRight } from 'lucide-react';
 import { Link } from 'react-router-dom';
 
-export default function PageHero({ tag, title, highlight, subtitle, breadcrumbs = [], image, children = null }) {
+export default function PageHero({
+  tag,
+  title,
+  highlight,
+  subtitle,
+  breadcrumbs = [],
+  image,
+  imageTitle = '',
+  children = null,
+}) {
+  const effectiveImage = image || '/images/home-about-jasman.jpg';
+  const effectiveImageTitle =
+    String(imageTitle || `${title || ''}${highlight ? ` ${highlight}` : ''}`).trim() ||
+    'JASMAN Automotriz';
+
   return (
     <section style={{
       position: 'relative', minHeight: 420, display: 'flex', alignItems: 'center',
       overflow: 'hidden', background: C.navy,
     }}>
-      {image && (
-        <img src={image} alt="" style={{
+      <img
+        src={effectiveImage}
+        alt={effectiveImageTitle}
+        title={effectiveImageTitle}
+        data-seo-hero-img="true"
+        style={{
           position: 'absolute', inset: 0, width: '100%', height: '100%',
-          objectFit: 'cover', opacity: 0.18, filter: 'blur(2px)',
-        }} />
-      )}
+          objectFit: 'cover', opacity: image ? 0.18 : 0.12, filter: 'blur(2px)',
+        }}
+      />
       <div style={{
         position: 'absolute', inset: 0,
         background: `linear-gradient(135deg, rgba(26,31,54,0.96) 0%, rgba(26,31,54,0.85) 50%, rgba(196,30,36,0.15) 100%)`,

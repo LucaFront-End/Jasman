@@ -620,6 +620,29 @@ export function subscribeActiveDynamicLandingContext(listener) {
   return () => contextListeners.delete(listener);
 }
 
+export function syncPrimarySeoImageAttributes(pageTitle) {
+  if (typeof document === 'undefined' || !pageTitle) return;
+  const cleanTitle = String(pageTitle).trim();
+  if (!cleanTitle) return;
+
+  const tagged = document.querySelectorAll(
+    'img[data-seo-hero-img], img[data-seo-landing-img]'
+  );
+  if (tagged.length > 0) {
+    tagged.forEach((img) => {
+      img.setAttribute('alt', cleanTitle);
+      img.setAttribute('title', cleanTitle);
+    });
+    return;
+  }
+
+  const fallbackImg = document.querySelector('main img');
+  if (fallbackImg) {
+    fallbackImg.setAttribute('alt', cleanTitle);
+    fallbackImg.setAttribute('title', cleanTitle);
+  }
+}
+
 /**
  * Updates browser <head> tags & FAQPage JSON-LD dynamically when navigating via SPA.
  */
@@ -628,6 +651,7 @@ export function applyDynamicHeadTags({
   description,
   canonicalUrl,
   ogImage,
+  imageTitle = '',
   robots = 'index, follow',
   faqJsonLd = null,
 }) {
@@ -645,6 +669,7 @@ export function applyDynamicHeadTags({
 
   if (title) {
     document.title = title;
+    syncPrimarySeoImageAttributes(imageTitle || title);
     upsertTag(
       'meta[property="og:title"]',
       () => {
