@@ -184,6 +184,7 @@ export default function App() {
           <Route path="/sucursales/:slug" element={<SucursalDetailPage />} />
           <Route path="/sucursales/:branchSlug/:slug" element={<ServicioDetailPage />} />
           <Route path="/flotillas" element={<FlotillasPage />} />
+          <Route path="/flotillas/:slug" element={<FlotillasPage />} />
           <Route path="/bolsa-de-trabajo" element={<BolsaTrabajoPage />} />
           <Route path="/bolsa-de-trabajo/:id" element={<VacanteDetailPage />} />
           <Route path="/proveedores" element={<ProveedoresPage />} />

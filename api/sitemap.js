@@ -1,15 +1,20 @@
 /**
- * Dynamic XML Sitemap Index & Child Sitemaps Endpoint (Jasman Automotriz + Jasman TIRES)
+ * 100% Real-Time Dynamic XML Sitemap Index & Child Sitemaps Endpoint
+ * (Jasman Automotriz + Jasman TIRES + Jasman Flotillas)
  *
- * Routes (via vercel.json rewrites):
- *  - /sitemap.xml                    -> <sitemapindex> pointing to all child sitemaps
- *  - /sitemap-paginas.xml            -> Core Taller Automotriz corporate pages
- *  - /sitemap-servicios.xml          -> All /servicios/:slug service & package pages
- *  - /sitemap-sucursales.xml         -> All /sucursales/:slug branch pages
- *  - /sitemap-sucursal-servicios.xml -> All /sucursales/:branch/:service branch-service pages
- *  - /sitemap-promocion.xml          -> Promo campaign routes + live Wix CMS "Landingdepromociones"
- *  - /sitemap-tienda-categorias.xml  -> /llantas store + /llantas/catalogo + brands, models, vehicle types, measures
- *  - /sitemap-productos.xml          -> Live visible Wix Stores products (/llantas/producto/:slug)
+ * Zero-cache ("no-store") architecture matching Hagash & Arxem so every
+ * addition, edit, or removal in Supabase or Wix CMS reflects immediately:
+ *  - /sitemap.xml                    -> <sitemapindex> pointing to all active child sitemaps
+ *  - /sitemap-paginas.xml            -> Core pages + live Wix CMS policies & job vacancies
+ *  - /sitemap-servicios.xml          -> All /servicios/:slug workshop services & packages
+ *  - /sitemap-servicios-dinamicos.xml-> Live Supabase "JAMAN SEO" (/servicios/:slug)
+ *  - /sitemap-llantas-dinamicas.xml  -> Live Supabase "JASMAN TIRES SEO" (/llantas/catalogo/:slug)
+ *  - /sitemap-flotillas-dinamicas.xml-> Live Supabase "JASMAN FLOTILLAS" (/flotillas/:slug)
+ *  - /sitemap-sucursales.xml         -> Live Wix CMS "Sucursales" merged with branch routes
+ *  - /sitemap-sucursal-servicios.xml -> Live merged branches × all workshop services
+ *  - /sitemap-promocion.xml          -> Active promo routes + live Wix CMS "Landingdepromociones"
+ *  - /sitemap-tienda-categorias.xml  -> Store categories + live catalog brands & tire measures
+ *  - /sitemap-productos.xml          -> Live visible Wix Stores "Stores/Products" (/llantas/producto/:slug)
  */
 
 import { Buffer } from 'node:buffer';
@@ -17,16 +22,16 @@ import { gzipSync } from 'node:zlib';
 import { createClient, OAuthStrategy } from '@wix/sdk';
 import { items } from '@wix/data';
 import { servicios, paquetes } from '../src/data/serviciosData.js';
-import { sucursales } from '../src/data/sucursalesData.js';
+import { sucursales as staticSucursales } from '../src/data/sucursalesData.js';
+import { vacantes as staticVacantes } from '../src/data/vacantesData.js';
 import { fetchAllDynamicSitemapSlugs } from '../src/services/dynamicSeoService.js';
 
 const WIX_CLIENT_ID = '5aabc542-16cf-44de-bedf-d8eb7ad08c46';
 const DEFAULT_ORIGIN = 'https://www.jasman.com.mx';
 
-const CHILD_SITEMAPS = [
+const BASE_CHILD_SITEMAPS = [
   '/sitemap-paginas.xml',
   '/sitemap-servicios.xml',
-  '/sitemap-servicios-dinamicos.xml',
   '/sitemap-sucursales.xml',
   '/sitemap-sucursal-servicios.xml',
   '/sitemap-promocion.xml',
@@ -39,7 +44,7 @@ const STATIC_TALLER_PATHS = [
   { path: '/nosotros', changefreq: 'monthly', priority: '0.8' },
   { path: '/servicios', changefreq: 'weekly', priority: '0.9' },
   { path: '/sucursales', changefreq: 'weekly', priority: '0.9' },
-  { path: '/flotillas', changefreq: 'monthly', priority: '0.8' },
+  { path: '/flotillas', changefreq: 'weekly', priority: '0.9' },
   { path: '/contacto', changefreq: 'monthly', priority: '0.7' },
   { path: '/bolsa-de-trabajo', changefreq: 'weekly', priority: '0.7' },
   { path: '/proveedores', changefreq: 'monthly', priority: '0.6' },
@@ -165,7 +170,8 @@ function buildProductSlug(skuOrId, cleanTitle) {
 
 function toIsoDate(raw, fallback) {
   if (!raw) return fallback;
-  const d = new Date(raw);
+  const val = typeof raw === 'object' && raw.$date ? raw.$date : raw;
+  const d = new Date(val);
   return Number.isNaN(d.getTime()) ? fallback : d.toISOString().split('T')[0];
 }
 
@@ -210,6 +216,33 @@ async function fetchWixCollectionAll(collectionId, limitPerPage = 100, maxPages 
   }
 }
 
+async function fetchMergedLiveBranches(todayIso) {
+  const branchesById = new Map();
+  for (const b of staticSucursales || []) {
+    if (!b?.id) continue;
+    branchesById.set(b.id, { id: b.id, lastmod: todayIso });
+  }
+
+  const wixBranches = await fetchWixCollectionAll('Sucursales', 100, 4);
+  for (const row of wixBranches) {
+    const data = row?.data && typeof row.data === 'object' ? row.data : row;
+    if (!data || data.activo === false || data.visible === false) continue;
+    const rawBranchSlug =
+      data.slug ||
+      data.id ||
+      String(data.title || data.nombre || '').replace(
+        /^jasman\s+automotriz\s*-?\s*(?:suc\.?)?\s*/i,
+        ''
+      );
+    const id = slugifySegment(rawBranchSlug);
+    if (!id) continue;
+    const lastmod = toIsoDate(data._updatedDate || data._createdDate, todayIso);
+    branchesById.set(id, { id, lastmod });
+  }
+
+  return [...branchesById.values()];
+}
+
 function renderUrlsetXml(entries) {
   return [
     '<?xml version="1.0" encoding="UTF-8"?>',
@@ -222,12 +255,28 @@ function renderUrlsetXml(entries) {
   ].join('\n');
 }
 
-function renderSitemapIndexXml(origin, todayIso, extraPaths = []) {
-  const allPaths = [...CHILD_SITEMAPS, ...extraPaths];
+function renderDynamicSupabaseUrlsetXml(origin, prefixPath, slugs, todayIso) {
+  const seen = new Set();
+  const parts = [
+    '<?xml version="1.0" encoding="UTF-8"?>',
+    '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
+  ];
+  for (const rawSlug of slugs) {
+    const slug = String(rawSlug || '').trim();
+    if (!slug || seen.has(slug)) continue;
+    seen.add(slug);
+    const loc = escapeXml(`${origin}${prefixPath}/${encodeURIComponent(slug)}`);
+    parts.push(`  <url><loc>${loc}</loc><lastmod>${todayIso}</lastmod></url>`);
+  }
+  parts.push('</urlset>');
+  return parts.join('\n');
+}
+
+function renderSitemapIndexXml(origin, todayIso, sitemapPaths) {
   return [
     '<?xml version="1.0" encoding="UTF-8"?>',
     '<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
-    ...allPaths.map(
+    ...sitemapPaths.map(
       (path) =>
         `  <sitemap>\n    <loc>${escapeXml(`${origin}${path}`)}</loc>\n    <lastmod>${escapeXml(todayIso)}</lastmod>\n  </sitemap>`
     ),
@@ -235,62 +284,101 @@ function renderSitemapIndexXml(origin, todayIso, extraPaths = []) {
   ].join('\n');
 }
 
-function makeEntryBuilder(origin, todayIso) {
-  const entries = [];
-  const push = (
-    locPath,
-    { changefreq = 'weekly', priority = '0.7', lastmod = todayIso } = {}
-  ) => {
-    entries.push({
-      loc: `${origin}${locPath}`,
-      lastmod,
-      changefreq,
-      priority,
-    });
-  };
-  return { entries, push };
-}
-
 const SITEMAP_BUILDERS = {
   paginas: async ({ origin, todayIso }) => {
-    const { entries, push } = makeEntryBuilder(origin, todayIso);
-    const seenPaths = new Set();
+    const byPath = new Map();
+    const put = (
+      locPath,
+      { changefreq = 'weekly', priority = '0.7', lastmod = todayIso } = {}
+    ) => {
+      byPath.set(locPath, {
+        loc: `${origin}${locPath}`,
+        lastmod,
+        changefreq,
+        priority,
+      });
+    };
+
     for (const item of STATIC_TALLER_PATHS) {
-      seenPaths.add(item.path);
-      push(item.path, item);
+      put(item.path, item);
     }
 
-    // Dynamically include any extra active rows added in Wix CMS `politicas`
-    const cmsPolicies = await fetchWixCollectionAll('politicas', 50, 2);
-    const coreSlugs = new Set([
-      'aviso-de-privacidad',
-      'terminos-y-condiciones',
-      'politica-de-reembolso',
-      'politica-de-envios',
+    const [cmsPolicies, cmsPriv, cmsRef, cmsShip, cmsVacantes] = await Promise.all([
+      fetchWixCollectionAll('politicas', 50, 2),
+      fetchWixCollectionAll('Avisodeprivacidad', 20, 1),
+      fetchWixCollectionAll('Devoluciones', 20, 1),
+      fetchWixCollectionAll('Politicadeenvios', 20, 1),
+      fetchWixCollectionAll('Vacantes', 50, 2),
     ]);
-    for (const row of cmsPolicies) {
+
+    const corePolicyRouteBySlug = new Map([
+      ['aviso-de-privacidad', '/aviso-de-privacidad'],
+      ['politica-de-privacidad', '/aviso-de-privacidad'],
+      ['privacidad', '/aviso-de-privacidad'],
+      ['terminos-y-condiciones', '/terminos-y-condiciones'],
+      ['terminos', '/terminos-y-condiciones'],
+      ['politica-de-reembolso', '/politica-de-reembolso'],
+      ['politica-de-reembolsos', '/politica-de-reembolso'],
+      ['politica-de-devoluciones', '/politica-de-reembolso'],
+      ['devoluciones', '/politica-de-reembolso'],
+      ['politica-de-envios', '/politica-de-envios'],
+      ['politica-de-envio', '/politica-de-envios'],
+      ['envios', '/politica-de-envios'],
+    ]);
+
+    const applyPolicyRows = (rows, forcedRoute = '') => {
+      for (const row of rows) {
+        const data = row?.data && typeof row.data === 'object' ? row.data : row;
+        if (!data || data.activo === false || data.visible === false) continue;
+        const slug = slugifySegment(data.slug || data.title || '');
+        const locPath =
+          forcedRoute ||
+          (slug ? corePolicyRouteBySlug.get(slug) || `/politicas/${slug}` : '');
+        if (!locPath) continue;
+        put(locPath, {
+          changefreq: 'monthly',
+          priority: '0.5',
+          lastmod: toIsoDate(data._updatedDate || data._createdDate, todayIso),
+        });
+      }
+    };
+
+    applyPolicyRows(cmsPolicies);
+    applyPolicyRows(cmsPriv, '/aviso-de-privacidad');
+    applyPolicyRows(cmsRef, '/politica-de-reembolso');
+    applyPolicyRows(cmsShip, '/politica-de-envios');
+
+    // Job vacancies (/bolsa-de-trabajo/:id) merged with live Wix CMS `Vacantes`
+    for (const v of staticVacantes || []) {
+      const vacId = slugifySegment(v?.id || '');
+      if (!vacId) continue;
+      put(`/bolsa-de-trabajo/${encodeURIComponent(vacId)}`, {
+        changefreq: 'weekly',
+        priority: '0.6',
+      });
+    }
+    for (const row of cmsVacantes) {
       const data = row?.data && typeof row.data === 'object' ? row.data : row;
       if (!data || data.activo === false || data.visible === false) continue;
-      const slug = slugifySegment(data.slug || data.title || '');
-      if (!slug) continue;
-      const locPath = coreSlugs.has(slug) ? `/${slug}` : `/politicas/${slug}`;
-      if (seenPaths.has(locPath)) continue;
-      seenPaths.add(locPath);
-      push(locPath, {
-        changefreq: 'monthly',
-        priority: '0.5',
+      const vacId = slugifySegment(data.slug || data.id || data._id || '');
+      if (!vacId) continue;
+      put(`/bolsa-de-trabajo/${encodeURIComponent(vacId)}`, {
+        changefreq: 'weekly',
+        priority: '0.6',
         lastmod: toIsoDate(data._updatedDate || data._createdDate, todayIso),
       });
     }
 
-    return renderUrlsetXml(entries);
+    return renderUrlsetXml([...byPath.values()]);
   },
 
   servicios: async ({ origin, todayIso }) => {
-    const { entries, push } = makeEntryBuilder(origin, todayIso);
+    const entries = [];
     for (const srv of [...(servicios || []), ...(paquetes || [])]) {
       if (!srv?.slug) continue;
-      push(`/servicios/${encodeURIComponent(srv.slug)}`, {
+      entries.push({
+        loc: `${origin}/servicios/${encodeURIComponent(srv.slug)}`,
+        lastmod: todayIso,
         changefreq: 'monthly',
         priority: '0.7',
       });
@@ -299,26 +387,27 @@ const SITEMAP_BUILDERS = {
   },
 
   sucursales: async ({ origin, todayIso }) => {
-    const { entries, push } = makeEntryBuilder(origin, todayIso);
-    for (const branch of sucursales || []) {
-      if (!branch?.id) continue;
-      push(`/sucursales/${encodeURIComponent(branch.id)}`, {
-        changefreq: 'monthly',
-        priority: '0.7',
-      });
-    }
+    const liveBranches = await fetchMergedLiveBranches(todayIso);
+    const entries = liveBranches.map((branch) => ({
+      loc: `${origin}/sucursales/${encodeURIComponent(branch.id)}`,
+      lastmod: branch.lastmod,
+      changefreq: 'weekly',
+      priority: '0.7',
+    }));
     return renderUrlsetXml(entries);
   },
 
   'sucursal-servicios': async ({ origin, todayIso }) => {
-    const { entries, push } = makeEntryBuilder(origin, todayIso);
+    const liveBranches = await fetchMergedLiveBranches(todayIso);
     const allServices = [...(servicios || []), ...(paquetes || [])];
-    for (const branch of sucursales || []) {
-      if (!branch?.id) continue;
+    const entries = [];
+    for (const branch of liveBranches) {
       const branchSeg = encodeURIComponent(branch.id);
       for (const srv of allServices) {
         if (!srv?.slug) continue;
-        push(`/sucursales/${branchSeg}/${encodeURIComponent(srv.slug)}`, {
+        entries.push({
+          loc: `${origin}/sucursales/${branchSeg}/${encodeURIComponent(srv.slug)}`,
+          lastmod: branch.lastmod,
           changefreq: 'monthly',
           priority: '0.6',
         });
@@ -356,7 +445,8 @@ const SITEMAP_BUILDERS = {
       const slug = normalizePromoSlug(p?.slug || p?.title || '');
       if (!slug || slug === 'promociones') continue;
 
-      const startRaw = typeof p?.fechaDeInicio === 'object' ? p?.fechaDeInicio?.$date : p?.fechaDeInicio;
+      const startRaw =
+        typeof p?.fechaDeInicio === 'object' ? p?.fechaDeInicio?.$date : p?.fechaDeInicio;
       const endRaw = typeof p?.fechaFinal === 'object' ? p?.fechaFinal?.$date : p?.fechaFinal;
       const startDate = String(startRaw || '').trim().match(/^(\d{4}-\d{2}-\d{2})/)?.[1] || '';
       const endDate = String(endRaw || '').trim().match(/^(\d{4}-\d{2}-\d{2})/)?.[1] || '';
@@ -378,11 +468,36 @@ const SITEMAP_BUILDERS = {
   },
 
   'tienda-categorias': async ({ origin, todayIso }) => {
-    const { entries, push } = makeEntryBuilder(origin, todayIso);
+    const byLoc = new Map();
+    const push = (locPath, { changefreq = 'weekly', priority = '0.8' } = {}) => {
+      const loc = `${origin}${locPath}`;
+      if (!byLoc.has(loc)) {
+        byLoc.set(loc, { loc, lastmod: todayIso, changefreq, priority });
+      }
+    };
+
     for (const item of TIENDA_CORE_PATHS) {
       push(item.path, item);
     }
-    for (const brand of TIENDA_BRANDS) {
+
+    // Merge static brands & measures with live Wix Stores catalog brands & measures
+    const brandMap = new Map(TIENDA_BRANDS.map((b) => [b.toLowerCase(), b]));
+    const measureSet = new Set(TIENDA_MEASURES.map((m) => m.toUpperCase()));
+
+    const wixItems = await fetchWixCollectionAll('Stores/Products', 100, 20);
+    for (const p of wixItems) {
+      if (!p || p.visible === false) continue;
+      const liveBrand = String(p.brand || '').trim();
+      if (liveBrand && !brandMap.has(liveBrand.toLowerCase())) {
+        brandMap.set(liveBrand.toLowerCase(), liveBrand);
+      }
+      const titleMatch = String(p.name || '').match(/\b(\d{3}\/\d{2})\s*R\s*(\d{2}(?:\.\d)?)\b/i);
+      if (titleMatch) {
+        measureSet.add(`${titleMatch[1]}R${titleMatch[2]}`.toUpperCase());
+      }
+    }
+
+    for (const brand of brandMap.values()) {
       push(`/llantas/catalogo?brand=${encodeURIComponent(brand)}`, {
         changefreq: 'daily',
         priority: '0.8',
@@ -400,17 +515,17 @@ const SITEMAP_BUILDERS = {
         priority: '0.8',
       });
     }
-    for (const measure of TIENDA_MEASURES) {
+    for (const measure of measureSet) {
       push(`/llantas/catalogo?measure=${encodeURIComponent(measure)}`, {
         changefreq: 'weekly',
         priority: '0.8',
       });
     }
-    return renderUrlsetXml(entries);
+    return renderUrlsetXml([...byLoc.values()]);
   },
 
   productos: async ({ origin, todayIso }) => {
-    const { entries, push } = makeEntryBuilder(origin, todayIso);
+    const entries = [];
     const wixItems = await fetchWixCollectionAll('Stores/Products', 100, 20);
     const seenSlugs = new Set();
 
@@ -425,10 +540,11 @@ const SITEMAP_BUILDERS = {
       if (!slug || seenSlugs.has(slug)) continue;
       seenSlugs.add(slug);
 
-      push(`/llantas/producto/${encodeURIComponent(slug)}`, {
+      entries.push({
+        loc: `${origin}/llantas/producto/${encodeURIComponent(slug)}`,
+        lastmod: toIsoDate(p._updatedDate || p.lastUpdated, todayIso),
         changefreq: 'daily',
         priority: '0.7',
-        lastmod: toIsoDate(p._updatedDate || p.lastUpdated, todayIso),
       });
     }
 
@@ -437,38 +553,17 @@ const SITEMAP_BUILDERS = {
 
   'servicios-dinamicos': async ({ origin, todayIso }) => {
     const slugs = await fetchAllDynamicSitemapSlugs('servicios', 50000);
-    const seen = new Set();
-    const parts = [
-      '<?xml version="1.0" encoding="UTF-8"?>',
-      '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
-    ];
-    for (const rawSlug of slugs) {
-      const slug = String(rawSlug || '').trim();
-      if (!slug || seen.has(slug)) continue;
-      seen.add(slug);
-      const loc = escapeXml(`${origin}/servicios/${encodeURIComponent(slug)}`);
-      parts.push(`  <url><loc>${loc}</loc><lastmod>${todayIso}</lastmod></url>`);
-    }
-    parts.push('</urlset>');
-    return parts.join('\n');
+    return renderDynamicSupabaseUrlsetXml(origin, '/servicios', slugs, todayIso);
   },
 
   'llantas-dinamicas': async ({ origin, todayIso }) => {
     const slugs = await fetchAllDynamicSitemapSlugs('tires', 50000);
-    const seen = new Set();
-    const parts = [
-      '<?xml version="1.0" encoding="UTF-8"?>',
-      '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
-    ];
-    for (const rawSlug of slugs) {
-      const slug = String(rawSlug || '').trim();
-      if (!slug || seen.has(slug)) continue;
-      seen.add(slug);
-      const loc = escapeXml(`${origin}/llantas/catalogo/${encodeURIComponent(slug)}`);
-      parts.push(`  <url><loc>${loc}</loc><lastmod>${todayIso}</lastmod></url>`);
-    }
-    parts.push('</urlset>');
-    return parts.join('\n');
+    return renderDynamicSupabaseUrlsetXml(origin, '/llantas/catalogo', slugs, todayIso);
+  },
+
+  'flotillas-dinamicas': async ({ origin, todayIso }) => {
+    const slugs = await fetchAllDynamicSitemapSlugs('flotillas', 50000);
+    return renderDynamicSupabaseUrlsetXml(origin, '/flotillas', slugs, todayIso);
   },
 };
 
@@ -484,12 +579,30 @@ export default async function handler(req, res) {
 
   let xml;
   if (!sitemapType || sitemapType === 'index') {
-    const tiresPreview = await fetchAllDynamicSitemapSlugs('tires', 1).catch(() => []);
-    const extraSitemaps =
-      Array.isArray(tiresPreview) && tiresPreview.length > 0
-        ? ['/sitemap-llantas-dinamicas.xml']
-        : [];
-    xml = renderSitemapIndexXml(origin, todayIso, extraSitemaps);
+    const [serviciosSample, tiresSample, flotillasSample] = await Promise.all([
+      fetchAllDynamicSitemapSlugs('servicios', 1).catch(() => []),
+      fetchAllDynamicSitemapSlugs('tires', 1).catch(() => []),
+      fetchAllDynamicSitemapSlugs('flotillas', 1).catch(() => []),
+    ]);
+
+    const dynamicPaths = [];
+    if (Array.isArray(serviciosSample) && serviciosSample.length > 0) {
+      dynamicPaths.push('/sitemap-servicios-dinamicos.xml');
+    }
+    if (Array.isArray(tiresSample) && tiresSample.length > 0) {
+      dynamicPaths.push('/sitemap-llantas-dinamicas.xml');
+    }
+    if (Array.isArray(flotillasSample) && flotillasSample.length > 0) {
+      dynamicPaths.push('/sitemap-flotillas-dinamicas.xml');
+    }
+
+    const orderedPaths = [
+      BASE_CHILD_SITEMAPS[0], // /sitemap-paginas.xml
+      BASE_CHILD_SITEMAPS[1], // /sitemap-servicios.xml
+      ...dynamicPaths,
+      ...BASE_CHILD_SITEMAPS.slice(2),
+    ];
+    xml = renderSitemapIndexXml(origin, todayIso, orderedPaths);
   } else if (SITEMAP_BUILDERS[sitemapType]) {
     xml = await SITEMAP_BUILDERS[sitemapType]({ origin, todayIso });
   } else {
@@ -497,7 +610,12 @@ export default async function handler(req, res) {
   }
 
   res.setHeader('Content-Type', 'application/xml; charset=utf-8');
-  res.setHeader('Cache-Control', 'public, s-maxage=900, stale-while-revalidate=3600');
+  res.setHeader(
+    'Cache-Control',
+    'no-store, no-cache, must-revalidate, proxy-revalidate, max-age=0, s-maxage=0'
+  );
+  res.setHeader('Pragma', 'no-cache');
+  res.setHeader('Expires', '0');
   res.setHeader('Vary', 'Accept-Encoding');
   if (req.method === 'HEAD') return res.status(200).end();
 

@@ -520,7 +520,7 @@ export default function ContactoPage() {
                 <p style={{ fontSize: 13, color: C.gray, lineHeight: 1.7, marginBottom: 16 }}>
                   ¿Tienes una queja, sugerencia o felicitación? Tu opinión es muy importante para nosotros.
                 </p>
-                <a href="https://www.jasman.com.mx/jasman-te-escucha" target="_blank" rel="noopener noreferrer"
+                <a href="mailto:jasmanteescucha@jasman.com.mx?subject=SW-%20Quisiera%20platicar%20mi%20experiencia."
                   className="glow-btn" style={{
                     display: 'inline-flex', alignItems: 'center', gap: 8,
                     padding: '12px 24px', borderRadius: 12,
@@ -528,7 +528,7 @@ export default function ContactoPage() {
                     color: C.white, fontFamily: F.heading, fontWeight: 600, fontSize: 13,
                     boxShadow: '0 4px 16px rgba(196,30,36,0.25)',
                   }}>
-                  Ir a Jasman Te Escucha <ArrowRight size={14} />
+                  Escribir a Jasman Te Escucha <ArrowRight size={14} />
                 </a>
               </div>
 
@@ -541,14 +541,22 @@ export default function ContactoPage() {
                   fontFamily: F.heading, fontWeight: 700, fontSize: 14, color: C.navy, marginBottom: 16,
                 }}>Enlaces rápidos</h4>
                 {[
-                  { label: 'Facturación en línea', href: 'https://www.jasman.com.mx/facturación', external: true },
+                  {
+                    label: 'Facturación en línea',
+                    href: 'mailto:facturacion@jasman.com.mx?subject=SW-%20Hola%20quisiera%20facturar&body=SW-%20Hola%20quisiera%20facturar',
+                    mailto: true,
+                  },
                   { label: 'Aviso de Privacidad', href: '/aviso-de-privacidad' },
                   { label: 'Nuestros Servicios', href: '/servicios' },
                   { label: 'Bolsa de Trabajo', href: '/bolsa-de-trabajo' },
                   { label: 'Programa Flotillas', href: '/flotillas' },
                 ].map((link, i) => (
-                  link.external ? (
-                    <a key={i} href={link.href} target="_blank" rel="noopener noreferrer" style={{
+                  link.external || link.mailto ? (
+                    <a
+                      key={i}
+                      href={link.href}
+                      {...(link.external ? { target: '_blank', rel: 'noopener noreferrer' } : {})}
+                      style={{
                       display: 'flex', alignItems: 'center', gap: 8,
                       padding: '10px 0', fontSize: 13, color: C.gray,
                       borderBottom: i < 4 ? `1px solid ${C.border}` : 'none',

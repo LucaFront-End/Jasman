@@ -10,8 +10,10 @@ import {
 } from '../services/dynamicSeoService';
 import {
   DEFAULT_WHATSAPP_PHONE,
+  FLOTILLAS_WHATSAPP_PHONE,
   buildBranchGeneralWhatsAppUrl,
   buildBranchServiceWhatsAppUrl,
+  buildDynamicFlotillasWhatsAppUrl,
   buildDynamicLandingWhatsAppUrl,
   buildDynamicServiceWhatsAppUrl,
   buildServiceWhatsAppUrl,
@@ -31,11 +33,19 @@ export default function FloatingWhatsAppButton() {
 
   let whatsappUrl = '';
   if (dynamicCtx?.landing) {
-    const landingTitle =
-      dynamicCtx.landing.tituloPagina || dynamicCtx.landing.titulo || 'JASMAN Automotriz';
-    whatsappUrl = dynamicCtx.serviceTitle
-      ? buildDynamicServiceWhatsAppUrl(dynamicCtx.serviceTitle, landingTitle)
-      : buildDynamicLandingWhatsAppUrl(landingTitle);
+    if (dynamicCtx.landing.kind === 'flotillas') {
+      const flotillasTitle =
+        dynamicCtx.landing.titulo ||
+        dynamicCtx.landing.tituloPagina ||
+        'Flotillas JASMAN';
+      whatsappUrl = buildDynamicFlotillasWhatsAppUrl(flotillasTitle);
+    } else {
+      const landingTitle =
+        dynamicCtx.landing.tituloPagina || dynamicCtx.landing.titulo || 'JASMAN Automotriz';
+      whatsappUrl = dynamicCtx.serviceTitle
+        ? buildDynamicServiceWhatsAppUrl(dynamicCtx.serviceTitle, landingTitle)
+        : buildDynamicLandingWhatsAppUrl(landingTitle);
+    }
   } else if (pathname.startsWith('/sucursales/')) {
     const parts = pathname.replace(/^\/sucursales\//, '').split('/').filter(Boolean);
     const branchSlug = parts[0] || '';
@@ -62,7 +72,7 @@ export default function FloatingWhatsAppButton() {
   }
 
   if (!whatsappUrl) {
-    const phone = isFlotillas ? '5215545990295' : DEFAULT_WHATSAPP_PHONE;
+    const phone = isFlotillas ? FLOTILLAS_WHATSAPP_PHONE : DEFAULT_WHATSAPP_PHONE;
     const defaultMsg = isFlotillas
       ? 'SW - Hola, me interesa el servicio de flotillas de Jasman.'
       : 'SW - Hola Jasman, me gustaría recibir atención de un asesor.';

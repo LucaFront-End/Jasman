@@ -1,12 +1,24 @@
-import { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { useState, useEffect } from 'react';
+import { Link, useParams } from 'react-router-dom';
 import { C, F, useCountUp } from '../hooks/useAnimations';
 import Icon from '../components/Icon';
 import Locations from '../components/Locations';
 import IsometricWorkshopScene from '../components/IsometricWorkshopScene';
+import DynamicLocationSeoSections from '../components/DynamicLocationSeoSections';
+import { useDynamicSeoLanding } from '../hooks/useDynamicSeoLanding';
 import { flotillasContent } from '../data/flotillasData';
+import {
+  CANONICAL_ORIGIN,
+  DEFAULT_OG_IMAGE,
+} from '../data/seoMetadata';
+import {
+  applyDynamicHeadTags,
+  buildDynamicFaqJsonLd,
+  setActiveDynamicLandingContext,
+} from '../services/dynamicSeoService';
 import { saveFlotillasContacto } from '../services/wixService';
 import { useFlotillasDispatch } from '../hooks/useFlotillasDispatch';
+import { buildDynamicFlotillasWhatsAppUrl } from '../utils/whatsappLinks';
 import {
   Phone,
   MessageCircle,
@@ -98,6 +110,14 @@ const MARQUEE_CLIENT_LOGOS = Array.from({ length: repeatCount }, () => CLIENT_LO
 const MARQUEE_TRACK_LOGOS = [...MARQUEE_CLIENT_LOGOS, ...MARQUEE_CLIENT_LOGOS];
 
 export default function FlotillasPage() {
+  const { slug: rawDynamicSlug } = useParams();
+  const {
+    isDynamicRoute,
+    landing: dynamicLanding,
+    loading: loadingDynamic,
+    notFound: notFoundDynamic,
+  } = useDynamicSeoLanding(rawDynamicSlug, 'flotillas');
+
   const [formData, setFormData] = useState({
     name: '',
     company: '',
@@ -119,12 +139,52 @@ export default function FlotillasPage() {
     dispatchVehicle,
   } = useFlotillasDispatch({ autoLoop: true });
 
-  // Title and meta description managed centrally by SeoManager
+  useEffect(() => {
+    if (!isDynamicRoute) {
+      setActiveDynamicLandingContext(null);
+      return undefined;
+    }
+
+    if (dynamicLanding) {
+      setActiveDynamicLandingContext({
+        landing: dynamicLanding,
+        serviceTitle: '',
+      });
+      const cleanupHead = applyDynamicHeadTags({
+        title: dynamicLanding.tituloSeo,
+        description: dynamicLanding.metadescripcion,
+        canonicalUrl: `${CANONICAL_ORIGIN}/flotillas/${encodeURIComponent(dynamicLanding.slug)}`,
+        ogImage: DEFAULT_OG_IMAGE,
+        robots: 'index, follow',
+        faqJsonLd: buildDynamicFaqJsonLd(dynamicLanding, 'flotillas'),
+      });
+      return () => {
+        setActiveDynamicLandingContext(null);
+        cleanupHead();
+      };
+    }
+
+    if (notFoundDynamic) {
+      setActiveDynamicLandingContext(null);
+      return applyDynamicHeadTags({
+        title: 'Página no encontrada | Flotillas JASMAN Automotriz',
+        description:
+          'La página de flotillas solicitada no existe o ya no está disponible en JASMAN Automotriz.',
+        canonicalUrl: '',
+        ogImage: DEFAULT_OG_IMAGE,
+        robots: 'noindex, nofollow',
+        faqJsonLd: null,
+      });
+    }
+
+    return undefined;
+  }, [isDynamicRoute, dynamicLanding, notFoundDynamic]);
 
   const handleSubmit = (e) => {
     e.preventDefault();
     const folio = 'FL-' + Math.floor(100000 + Math.random() * 900000);
-    const waUrl = buildFlotillasWaUrl(formData, folio);
+    const effectiveCity = formData.city || dynamicLanding?.zona || '';
+    const waUrl = buildFlotillasWaUrl({ ...formData, city: effectiveCity }, folio);
     setSubmittedWaUrl(waUrl);
 
     dispatchVehicle({
@@ -141,7 +201,7 @@ export default function FlotillasPage() {
       folio,
       nombre: formData.name,
       empresa: formData.company,
-      ciudad: formData.city,
+      ciudad: effectiveCity,
       telefono: formData.phone,
       email: formData.email,
       unidades: formData.fleetSize,
@@ -151,6 +211,136 @@ export default function FlotillasPage() {
     window.open(waUrl, '_blank', 'noopener,noreferrer');
     setSubmitted(true);
   };
+
+  if (isDynamicRoute && loadingDynamic && !dynamicLanding) {
+    return (
+      <section
+        style={{
+          minHeight: '72vh',
+          background: '#0B1120',
+          display: 'flex',
+          flexDirection: 'column',
+          alignItems: 'center',
+          justifyContent: 'center',
+          padding: '140px 24px 80px',
+          color: C.white,
+        }}
+      >
+        <div
+          style={{
+            width: 42,
+            height: 42,
+            borderRadius: '50%',
+            border: '3px solid rgba(255,255,255,0.16)',
+            borderTopColor: C.redLight,
+            animation: 'jasmanFlotillasSpin 0.8s linear infinite',
+            marginBottom: 16,
+          }}
+        />
+        <div
+          style={{
+            fontFamily: F.heading,
+            fontSize: 13,
+            fontWeight: 700,
+            letterSpacing: '0.1em',
+            textTransform: 'uppercase',
+            color: 'rgba(255,255,255,0.72)',
+          }}
+        >
+          Cargando soluciones para flotillas...
+        </div>
+        <style>{`@keyframes jasmanFlotillasSpin { to { transform: rotate(360deg); } }`}</style>
+      </section>
+    );
+  }
+
+  if (isDynamicRoute && notFoundDynamic && !dynamicLanding) {
+    return (
+      <section
+        style={{
+          minHeight: '70vh',
+          background: 'linear-gradient(155deg, #0B1120 0%, #131B33 60%, #0F152A 100%)',
+          display: 'flex',
+          flexDirection: 'column',
+          alignItems: 'center',
+          justifyContent: 'center',
+          textAlign: 'center',
+          padding: '140px 24px 96px',
+          color: C.white,
+        }}
+      >
+        <span
+          style={{
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: 7,
+            padding: '6px 14px',
+            borderRadius: 9999,
+            background: 'rgba(196,30,36,0.18)',
+            border: '1px solid rgba(229,57,53,0.35)',
+            color: '#FCA5A5',
+            fontFamily: F.heading,
+            fontSize: 11,
+            fontWeight: 800,
+            letterSpacing: '0.08em',
+            textTransform: 'uppercase',
+            marginBottom: 18,
+          }}
+        >
+          FLOTILLA CORPORATIVA JASMAN · 404
+        </span>
+        <h1
+          style={{
+            fontFamily: F.heading,
+            fontWeight: 900,
+            fontSize: 'clamp(1.9rem, 4vw, 2.8rem)',
+            margin: '0 0 14px',
+          }}
+        >
+          Página no encontrada
+        </h1>
+        <p
+          style={{
+            maxWidth: 520,
+            color: 'rgba(255,255,255,0.72)',
+            fontSize: 15,
+            lineHeight: 1.65,
+            margin: '0 0 26px',
+          }}
+        >
+          La ubicación o consulta de flotillas solicitada no se encuentra disponible. Conoce nuestro programa nacional de mantenimiento para flotillas empresariales.
+        </p>
+        <Link
+          to="/flotillas"
+          style={{
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: 8,
+            padding: '13px 24px',
+            borderRadius: 13,
+            background: C.red,
+            color: C.white,
+            fontFamily: F.heading,
+            fontWeight: 800,
+            fontSize: 14,
+            textDecoration: 'none',
+          }}
+        >
+          Ver Programa de Flotillas <ArrowRight size={16} />
+        </Link>
+      </section>
+    );
+  }
+
+  const directFlotillasWaUrl = dynamicLanding
+    ? buildDynamicFlotillasWhatsAppUrl(
+        dynamicLanding.titulo || dynamicLanding.tituloPagina
+      )
+    : `https://api.whatsapp.com/send/?phone=${FLOTILLAS_CONTACT.whatsappPhone}&text=${encodeURIComponent('SW - Hola, me interesa cotizar un plan para nuestra flotilla')}`;
+
+  const execCardFlotillasWaUrl = dynamicLanding
+    ? directFlotillasWaUrl
+    : `https://api.whatsapp.com/send/?phone=${FLOTILLAS_CONTACT.whatsappPhone}&text=${encodeURIComponent('SW - Hola, me interesa el servicio de flotillas de Jasman')}`;
 
   return (
     <>
@@ -196,14 +386,27 @@ export default function FlotillasPage() {
               Inicio
             </Link>
             <ChevronRight size={13} color="rgba(255,255,255,0.35)" />
-            <span style={{ color: C.white, fontWeight: 700 }}>Flotillas</span>
+            {dynamicLanding ? (
+              <>
+                <Link
+                  to="/flotillas"
+                  style={{ color: 'rgba(255,255,255,0.65)', textDecoration: 'none', fontWeight: 500 }}
+                >
+                  Flotillas
+                </Link>
+                <ChevronRight size={13} color="rgba(255,255,255,0.35)" />
+                <span style={{ color: C.white, fontWeight: 700 }}>{dynamicLanding.zona}</span>
+              </>
+            ) : (
+              <span style={{ color: C.white, fontWeight: 700 }}>Flotillas</span>
+            )}
           </nav>
 
           <div className="flotillas-hero-split">
             {/* Left column: Value prop + Badge + CTAs + 3 KPIs */}
             <div style={{ minWidth: 0 }}>
               <div
-                className="flotillas-hero-mobile-hide"
+                className={dynamicLanding ? '' : 'flotillas-hero-mobile-hide'}
                 style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 10, marginBottom: 16 }}
               >
                 <span
@@ -223,10 +426,20 @@ export default function FlotillasPage() {
                     textTransform: 'uppercase',
                   }}
                 >
-                  <ShieldCheck size={14} color="#F87171" />
-                  {HERO_DATA.badge}
+                  {dynamicLanding ? (
+                    <>
+                      <MapPin size={14} color="#F87171" />
+                      Cobertura en {dynamicLanding.zona}
+                    </>
+                  ) : (
+                    <>
+                      <ShieldCheck size={14} color="#F87171" />
+                      {HERO_DATA.badge}
+                    </>
+                  )}
                 </span>
                 <span
+                  className="flotillas-hero-mobile-hide"
                   style={{
                     fontFamily: F.heading,
                     fontWeight: 700,
@@ -244,25 +457,33 @@ export default function FlotillasPage() {
                 style={{
                   fontFamily: F.heading,
                   fontWeight: 900,
-                  fontSize: 'clamp(2rem, 4.2vw, 3.15rem)',
+                  fontSize: dynamicLanding
+                    ? 'clamp(1.85rem, 3.8vw, 2.85rem)'
+                    : 'clamp(2rem, 4.2vw, 3.15rem)',
                   color: C.white,
-                  lineHeight: 1.08,
+                  lineHeight: 1.1,
                   letterSpacing: '-0.025em',
                   marginBottom: 16,
                 }}
               >
-                {HERO_DATA.title}{' '}
-                <span
-                  className="animated-gradient"
-                  style={{
-                    background: `linear-gradient(135deg, ${C.redLight}, ${C.amber}, ${C.redLight})`,
-                    backgroundSize: '200% 200%',
-                    WebkitBackgroundClip: 'text',
-                    WebkitTextFillColor: 'transparent',
-                  }}
-                >
-                  {HERO_DATA.titleHighlight}
-                </span>
+                {dynamicLanding ? (
+                  dynamicLanding.tituloPagina
+                ) : (
+                  <>
+                    {HERO_DATA.title}{' '}
+                    <span
+                      className="animated-gradient"
+                      style={{
+                        background: `linear-gradient(135deg, ${C.redLight}, ${C.amber}, ${C.redLight})`,
+                        backgroundSize: '200% 200%',
+                        WebkitBackgroundClip: 'text',
+                        WebkitTextFillColor: 'transparent',
+                      }}
+                    >
+                      {HERO_DATA.titleHighlight}
+                    </span>
+                  </>
+                )}
               </h1>
 
               <p
@@ -274,7 +495,7 @@ export default function FlotillasPage() {
                   maxWidth: 560,
                 }}
               >
-                {HERO_DATA.subtitle}
+                {dynamicLanding ? dynamicLanding.excerpt : HERO_DATA.subtitle}
               </p>
 
               {/* Hero CTAs */}
@@ -301,7 +522,7 @@ export default function FlotillasPage() {
                 </a>
 
                 <a
-                  href={`https://api.whatsapp.com/send/?phone=${FLOTILLAS_CONTACT.whatsappPhone}&text=${encodeURIComponent('SW - Hola, me interesa cotizar un plan para nuestra flotilla')}`}
+                  href={directFlotillasWaUrl}
                   target="_blank"
                   rel="noopener noreferrer"
                   style={{
@@ -772,7 +993,14 @@ export default function FlotillasPage() {
                 {[
                   { key: 'name', label: 'Nombre completo', icon: User, type: 'text' },
                   { key: 'company', label: 'Empresa', icon: Building2, type: 'text' },
-                  { key: 'city', label: 'Ciudad', icon: MapPin, type: 'text' },
+                  {
+                    key: 'city',
+                    label: dynamicLanding
+                      ? `Ciudad (ej. ${dynamicLanding.zona})`
+                      : 'Ciudad',
+                    icon: MapPin,
+                    type: 'text',
+                  },
                   { key: 'fleetSize', label: 'Tamaño de flotilla (unidades)', icon: Truck, type: 'number' },
                   { key: 'phone', label: 'Teléfono', icon: Phone, type: 'tel' },
                   { key: 'email', label: 'Email', icon: Mail, type: 'email' },
@@ -918,7 +1146,7 @@ export default function FlotillasPage() {
 
                 {/* 2. Direct WhatsApp */}
                 <a
-                  href={`https://api.whatsapp.com/send/?phone=${FLOTILLAS_CONTACT.whatsappPhone}&text=${encodeURIComponent('SW - Hola, me interesa el servicio de flotillas de Jasman')}`}
+                  href={execCardFlotillasWaUrl}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="flotillas-exec-link"
@@ -1005,6 +1233,18 @@ export default function FlotillasPage() {
           </div>
         </div>
       </section>
+
+      {/* ═══════ 7. DYNAMIC LOCATION MAP, SEO PARAGRAPH, 8 FAQS & COMMERCIAL CTA (/flotillas/:slug) ═══════ */}
+      {dynamicLanding && (
+        <DynamicLocationSeoSections
+          landing={dynamicLanding}
+          kind="flotillas"
+          onPrimaryAction={() => {
+            const el = document.getElementById('contacto-flotillas');
+            if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          }}
+        />
+      )}
 
       <style>{`
         .flotillas-hero-split {

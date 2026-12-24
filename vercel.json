@@ -37,6 +37,10 @@
       "destination": "/api/sitemap?type=llantas-dinamicas"
     },
     {
+      "source": "/sitemap-flotillas-dinamicas.xml",
+      "destination": "/api/sitemap?type=flotillas-dinamicas"
+    },
+    {
       "source": "/sitemap-sucursales.xml",
       "destination": "/api/sitemap?type=sucursales"
     },

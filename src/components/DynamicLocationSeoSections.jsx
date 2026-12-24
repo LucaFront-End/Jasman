@@ -9,9 +9,13 @@ import {
 } from '../data/mexicoStatesGeo';
 import {
   buildAutomotrizDynamicContent,
+  buildFlotillasDynamicContent,
   buildTiresDynamicContent,
 } from '../services/dynamicSeoService';
-import { buildDynamicLandingWhatsAppUrl } from '../utils/whatsappLinks';
+import {
+  buildDynamicFlotillasWhatsAppUrl,
+  buildDynamicLandingWhatsAppUrl,
+} from '../utils/whatsappLinks';
 import {
   ChevronDown,
   MessageCircle,
@@ -21,6 +25,7 @@ import {
   Scan,
   Truck,
   Sparkles,
+  Building2,
 } from 'lucide-react';
 
 function normalizeGeoKey(str = '') {
@@ -57,7 +62,13 @@ function formatStateHeader(stateObj) {
   return `ESTADO DE ${stateObj.name.toUpperCase()}`;
 }
 
-export function MexicoDynamicStateMap({ ciudad = '', estado = '', zona = 'México', isTires = false }) {
+export function MexicoDynamicStateMap({
+  ciudad = '',
+  estado = '',
+  zona = 'México',
+  isTires = false,
+  isFlotillas = false,
+}) {
   const mapGeometry = useMemo(() => {
     const activeState = findActiveMexicanState(estado, ciudad);
     let viewBox = '0 0 1000 630';
@@ -100,8 +111,16 @@ export function MexicoDynamicStateMap({ ciudad = '', estado = '', zona = 'Méxic
   }, [ciudad, estado]);
 
   const { activeState, viewBox, pinPoint, pinScale, stateHeader } = mapGeometry;
-  const gradId = isTires ? 'jasmanTiresStateGrad' : 'jasmanAutoStateGrad';
-  const glowId = isTires ? 'jasmanTiresStateGlow' : 'jasmanAutoStateGlow';
+  const gradId = isTires
+    ? 'jasmanTiresStateGrad'
+    : isFlotillas
+      ? 'jasmanFlotillasStateGrad'
+      : 'jasmanAutoStateGrad';
+  const glowId = isTires
+    ? 'jasmanTiresStateGlow'
+    : isFlotillas
+      ? 'jasmanFlotillasStateGlow'
+      : 'jasmanAutoStateGlow';
 
   return (
     <div
@@ -165,7 +184,11 @@ export function MexicoDynamicStateMap({ ciudad = '', estado = '', zona = 'Méxic
               boxShadow: '0 0 10px #22C55E',
             }}
           />
-          {isTires ? 'Envío Gratis Activo' : 'Cobertura JASMAN'}
+          {isTires
+            ? 'Envío Gratis Activo'
+            : isFlotillas
+              ? 'Cobertura Flotillas'
+              : 'Cobertura JASMAN'}
         </span>
       </div>
 
@@ -325,7 +348,12 @@ export function MexicoDynamicStateMap({ ciudad = '', estado = '', zona = 'Méxic
       >
         <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontWeight: 600 }}>
           <MapPin size={13} color={C.redLight} />
-          {zona} · {isTires ? 'JASMAN Tires' : 'JASMAN Automotriz'}
+          {zona} ·{' '}
+          {isTires
+            ? 'JASMAN Tires'
+            : isFlotillas
+              ? 'Flotillas JASMAN'
+              : 'JASMAN Automotriz'}
         </span>
         <span style={{ color: 'rgba(255,255,255,0.48)', fontSize: 11.5 }}>
           +70 sucursales en México
@@ -351,12 +379,17 @@ export default function DynamicLocationSeoSections({
   if (!landing) return null;
 
   const isTires = kind === 'tires';
+  const isFlotillas = kind === 'flotillas';
   const content = isTires
     ? buildTiresDynamicContent(landing)
-    : buildAutomotrizDynamicContent(landing);
+    : isFlotillas
+      ? buildFlotillasDynamicContent(landing)
+      : buildAutomotrizDynamicContent(landing);
 
   const landingTitle = landing.tituloPagina || landing.titulo;
-  const whatsappUrl = buildDynamicLandingWhatsAppUrl(landingTitle);
+  const whatsappUrl = isFlotillas
+    ? buildDynamicFlotillasWhatsAppUrl(landing.titulo || landing.tituloPagina)
+    : buildDynamicLandingWhatsAppUrl(landingTitle);
   const paragraphs = String(landing.parrafoSeo || landing.excerpt || '')
     .split(/\n{2,}|\r\n\r\n/)
     .map((p) => p.trim())
@@ -368,11 +401,17 @@ export default function DynamicLocationSeoSections({
         { icon: Sparkles, text: '−2% en pares · −5% en juegos de 4' },
         { icon: MapPin, text: '+70 sucursales de instalación' },
       ]
-    : [
-        { icon: Scan, text: 'Escaneo de 72 puntos' },
-        { icon: ShieldCheck, text: 'Garantía por escrito' },
-        { icon: MapPin, text: '+70 sucursales en México' },
-      ];
+    : isFlotillas
+      ? [
+          { icon: Building2, text: 'Bajo una única administración' },
+          { icon: Truck, text: 'Flotillas multimarca' },
+          { icon: MapPin, text: '+70 sucursales en México' },
+        ]
+      : [
+          { icon: Scan, text: 'Escaneo de 72 puntos' },
+          { icon: ShieldCheck, text: 'Garantía por escrito' },
+          { icon: MapPin, text: '+70 sucursales en México' },
+        ];
 
   return (
     <>
@@ -440,7 +479,11 @@ export default function DynamicLocationSeoSections({
                 margin: '0 0 18px',
               }}
             >
-              {isTires ? 'Tienda de llantas y cobertura en ' : 'Especialistas automotrices en '}
+              {isTires
+                ? 'Tienda de llantas y cobertura en '
+                : isFlotillas
+                  ? 'Soluciones para flotillas empresariales en '
+                  : 'Especialistas automotrices en '}
               <span style={{ color: C.redLight }}>{landing.zona}</span>
             </h2>
 
@@ -503,6 +546,7 @@ export default function DynamicLocationSeoSections({
             estado={landing.estado}
             zona={landing.zona}
             isTires={isTires}
+            isFlotillas={isFlotillas}
           />
         </div>
       </section>
@@ -703,7 +747,11 @@ export default function DynamicLocationSeoSections({
                 marginBottom: 10,
               }}
             >
-              {isTires ? 'JASMAN TIRES · TIENDA EN LÍNEA' : 'JASMAN AUTOMOTRIZ · ATENCIÓN ESPECIALIZADA'}
+              {isTires
+                ? 'JASMAN TIRES · TIENDA EN LÍNEA'
+                : isFlotillas
+                  ? 'JASMAN AUTOMOTRIZ · SOLUCIONES EMPRESARIALES'
+                  : 'JASMAN AUTOMOTRIZ · ATENCIÓN ESPECIALIZADA'}
             </span>
             <h2
               style={{
@@ -741,14 +789,15 @@ export default function DynamicLocationSeoSections({
               flex: '0 1 auto',
             }}
           >
-            {isTires ? (
+            {isTires || isFlotillas ? (
               <button
                 type="button"
                 onClick={() => {
                   if (typeof onPrimaryAction === 'function') {
                     onPrimaryAction();
                   } else {
-                    const el = document.getElementById('catalogo-tienda');
+                    const targetId = isFlotillas ? 'contacto-flotillas' : 'catalogo-tienda';
+                    const el = document.getElementById(targetId);
                     if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
                   }
                 }}

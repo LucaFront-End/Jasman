@@ -10,12 +10,13 @@ const socialIcons = [
   <svg key="tt" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M9 12a4 4 0 1 0 4 4V4a5 5 0 0 0 5 5" /></svg>,
 ];
 
-const isExternal = (href) => href.startsWith('http');
+const isHttpExternal = (href = '') => /^https?:/i.test(String(href));
+const isDirectAnchor = (href = '') => /^(https?:|mailto:|tel:)/i.test(String(href));
 
 export default function Footer() {
   const year = new Date().getFullYear();
   const dynamicPolicies = useLegalPoliciesList();
-  const externalLegalLinks = footerContent.links.legal.filter((l) => isExternal(l.href));
+  const externalLegalLinks = footerContent.links.legal.filter((l) => isDirectAnchor(l.href));
   return (
     <footer className="site-footer">
       <div className="site-footer-inner">
@@ -52,8 +53,14 @@ export default function Footer() {
               <ul>
                 {footerContent.links.company.map(l => (
                   <li key={l.label}>
-                    {isExternal(l.href) ? (
-                      <a href={l.href} target="_blank" rel="noopener noreferrer" className="link-hover">
+                    {isDirectAnchor(l.href) ? (
+                      <a
+                        href={l.href}
+                        {...(isHttpExternal(l.href)
+                          ? { target: '_blank', rel: 'noopener noreferrer' }
+                          : {})}
+                        className="link-hover"
+                      >
                         {l.label}
                       </a>
                     ) : (
@@ -79,7 +86,13 @@ export default function Footer() {
                 ))}
                 {externalLegalLinks.map((l) => (
                   <li key={l.label}>
-                    <a href={l.href} target="_blank" rel="noopener noreferrer" className="link-hover">
+                    <a
+                      href={l.href}
+                      {...(isHttpExternal(l.href)
+                        ? { target: '_blank', rel: 'noopener noreferrer' }
+                        : {})}
+                      className="link-hover"
+                    >
                       {l.label}
                     </a>
                   </li>

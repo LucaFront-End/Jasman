@@ -257,8 +257,14 @@ export const footerContent = {
       { label: 'Términos y Condiciones', href: '/terminos-y-condiciones' },
       { label: 'Política de Devoluciones', href: '/politica-de-reembolso' },
       { label: 'Política de Envíos', href: '/politica-de-envios' },
-      { label: 'Facturación', href: 'https://www.jasman.com.mx/facturación' },
-      { label: 'Jasman Te Escucha', href: 'https://www.jasman.com.mx/jasman-te-escucha' },
+      {
+        label: 'Facturación',
+        href: 'mailto:facturacion@jasman.com.mx?subject=SW-%20Hola%20quisiera%20facturar&body=SW-%20Hola%20quisiera%20facturar',
+      },
+      {
+        label: 'Jasman Te Escucha',
+        href: 'mailto:jasmanteescucha@jasman.com.mx?subject=SW-%20Quisiera%20platicar%20mi%20experiencia.',
+      },
     ],
   },
   contact: {

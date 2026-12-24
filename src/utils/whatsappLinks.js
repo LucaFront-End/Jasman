@@ -1,4 +1,5 @@
 export const DEFAULT_WHATSAPP_PHONE = '5215510024945';
+export const FLOTILLAS_WHATSAPP_PHONE = '5215545990295';
 
 /**
  * Normalizes a Mexican WhatsApp number from either a WhatsApp URL
@@ -117,6 +118,17 @@ export function buildDynamicServiceWhatsAppUrl(serviceTitle, landingTitle) {
   const cleanLanding = String(landingTitle || 'JASMAN Automotriz').trim();
   const msg = `SW- Hola quisiera más información de "${cleanService}" en relación con "${cleanLanding}"`;
   return `https://api.whatsapp.com/send/?phone=${DEFAULT_WHATSAPP_PHONE}&text=${encodeURIComponent(msg)}`;
+}
+
+/**
+ * Builds a general WhatsApp inquiry URL for a dynamic Flotillas SEO landing page ("Titulo").
+ * Structure: SW - Hola quiero más información de "titulo"
+ * Always sends to 5545990295 (+5215545990295).
+ */
+export function buildDynamicFlotillasWhatsAppUrl(landingTitle) {
+  const cleanTitle = String(landingTitle || 'Flotillas JASMAN').trim();
+  const msg = `SW - Hola quiero más información de "${cleanTitle}"`;
+  return `https://api.whatsapp.com/send/?phone=${FLOTILLAS_WHATSAPP_PHONE}&text=${encodeURIComponent(msg)}`;
 }
 
 /**

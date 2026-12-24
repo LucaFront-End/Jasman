@@ -78,19 +78,72 @@ export function buildSeoHeadMarkup({
   return `<!-- JASMAN_SEO_HEAD_START -->\n    ${lines.join('\n    ')}\n    <!-- JASMAN_SEO_HEAD_END -->`;
 }
 
+export function escapeHtmlText(str = '') {
+  return String(str || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+}
+
 export function injectSeoIntoHtml(templateHtml = '', meta = {}) {
   const block = buildSeoHeadMarkup(meta);
   const markerRegex =
     /<!--\s*JASMAN_SEO_HEAD_START\s*-->[\s\S]*?<!--\s*JASMAN_SEO_HEAD_END\s*-->/i;
 
-  if (markerRegex.test(templateHtml)) {
-    return templateHtml.replace(markerRegex, block);
+  let nextHtml = markerRegex.test(templateHtml)
+    ? templateHtml.replace(markerRegex, block)
+    : templateHtml
+        .replace(/<title>[\s\S]*?<\/title>/i, '')
+        .replace(/<meta\s+name=["']description["'][^>]*>/i, '')
+        .replace('</head>', `    ${block}\n  </head>`);
+
+  if (meta.ssrBodyHtml) {
+    nextHtml = nextHtml.replace(
+      /<div\s+id=["']root["']\s*><\/div>/i,
+      `<div id="root">${meta.ssrBodyHtml}</div>`
+    );
   }
 
-  return templateHtml
-    .replace(/<title>[\s\S]*?<\/title>/i, '')
-    .replace(/<meta\s+name=["']description["'][^>]*>/i, '')
-    .replace('</head>', `    ${block}\n  </head>`);
+  return nextHtml;
+}
+
+export function buildDynamicLandingSsrBodyHtml(landing, content, isLight = false) {
+  if (!landing) return '';
+  const bg = isLight ? '#F5F5F7' : '#0B1120';
+  const fg = isLight ? '#1A1F36' : '#FFFFFF';
+  const muted = isLight ? '#475569' : 'rgba(255,255,255,0.8)';
+  const faqHtml = Array.isArray(content?.faqs)
+    ? content.faqs
+        .map(
+          (item) =>
+            `<article style="margin-bottom:16px;"><h3 style="font-size:17px;margin:0 0 6px;">${escapeHtmlText(
+              item.question
+            )}</h3><p style="margin:0;line-height:1.65;">${escapeHtmlText(item.answer)}</p></article>`
+        )
+        .join('')
+    : '';
+
+  return `<main style="background:${bg};color:${fg};min-height:100vh;padding:112px 24px 56px;font-family:Montserrat,Inter,sans-serif;"><div style="max-width:1120px;margin:0 auto;"><h1 style="font-size:34px;line-height:1.15;margin:0 0 16px;">${escapeHtmlText(
+    landing.tituloPagina || landing.titulo
+  )}</h1><p style="font-size:16px;line-height:1.65;color:${muted};margin:0 0 28px;">${escapeHtmlText(
+    landing.excerpt
+  )}</p><section style="margin-bottom:32px;"><h2 style="font-size:24px;margin:0 0 12px;">Cobertura en ${escapeHtmlText(
+    landing.zona
+  )}</h2><p style="font-size:15px;line-height:1.7;color:${muted};margin:0;">${escapeHtmlText(
+    landing.parrafoSeo
+  )}</p></section>${
+    content
+      ? `<section style="margin-bottom:32px;"><h2 style="font-size:24px;margin:0 0 10px;">${escapeHtmlText(
+          content.faqHook
+        )}</h2><p style="font-size:15px;line-height:1.65;color:${muted};margin:0 0 18px;">${escapeHtmlText(
+          content.faqExcerpt
+        )}</p>${faqHtml}</section><section><h2 style="font-size:24px;margin:0 0 10px;">${escapeHtmlText(
+          content.ctaHook
+        )}</h2><p style="font-size:15px;line-height:1.65;color:${muted};margin:0;">${escapeHtmlText(
+          content.ctaExcerpt
+        )}</p></section>`
+      : ''
+  }</div></main>`;
 }
 
 export function buildOrganizationJsonLd(isStore = false) {

@@ -22,12 +22,16 @@ import {
 } from '../src/data/seoMetadata.js';
 import { servicios, paquetes } from '../src/data/serviciosData.js';
 import {
+  buildDynamicLandingSsrBodyHtml,
   buildProductJsonLd,
   buildServiceJsonLd,
   injectSeoIntoHtml,
 } from '../src/data/seoHtmlInjector.js';
 import {
+  buildAutomotrizDynamicContent,
   buildDynamicFaqJsonLd,
+  buildFlotillasDynamicContent,
+  buildTiresDynamicContent,
   fetchDynamicLandingBySlug,
 } from '../src/services/dynamicSeoService.js';
 
@@ -623,6 +627,11 @@ export default async function handler(req, res) {
       robots: isPreview ? 'noindex, follow' : 'index, follow',
       jsonLd: buildDynamicFaqJsonLd(hit, 'tires'),
       extraHeadScript: `<script>window.__INITIAL_DYNAMIC_LANDING__=${safeJson};</script>`,
+      ssrBodyHtml: buildDynamicLandingSsrBodyHtml(
+        hit,
+        buildTiresDynamicContent(hit),
+        true
+      ),
     });
     res.setHeader('Content-Type', 'text/html; charset=utf-8');
     res.setHeader('Cache-Control', 'public, s-maxage=300, stale-while-revalidate=3600');
@@ -656,6 +665,11 @@ export default async function handler(req, res) {
         robots: isCiudadAlias ? 'noindex, follow' : 'index, follow',
         jsonLd: buildDynamicFaqJsonLd(hit, 'servicios'),
         extraHeadScript: `<script>window.__INITIAL_DYNAMIC_LANDING__=${safeJson};</script>`,
+        ssrBodyHtml: buildDynamicLandingSsrBodyHtml(
+          hit,
+          buildAutomotrizDynamicContent(hit),
+          false
+        ),
       });
       res.setHeader('Content-Type', 'text/html; charset=utf-8');
       res.setHeader('Cache-Control', 'public, s-maxage=300, stale-while-revalidate=3600');
@@ -711,6 +725,49 @@ export default async function handler(req, res) {
     return sendNotFoundHtml(res, templateHtml, {});
   }
 
+  // 4d. Dynamic JASMAN Flotillas Landing (/flotillas/:slug)
+  if (lowerPathname.startsWith('/flotillas/')) {
+    const subParts = cleanPathname
+      .replace(/^\/flotillas\//i, '')
+      .split('/')
+      .filter(Boolean);
+    if (subParts.length !== 1) {
+      return sendNotFoundHtml(res, templateHtml, {
+        title: 'Página no encontrada | Flotillas JASMAN Automotriz',
+        description:
+          'La página de flotillas solicitada no existe o ya no está disponible en JASMAN Automotriz.',
+      });
+    }
+
+    const hit = await fetchDynamicLandingBySlug(subParts[0], 'flotillas');
+    if (!hit) {
+      return sendNotFoundHtml(res, templateHtml, {
+        title: 'Página no encontrada | Flotillas JASMAN Automotriz',
+        description:
+          'La página de flotillas solicitada no existe o ya no está disponible en JASMAN Automotriz.',
+      });
+    }
+
+    const safeJson = JSON.stringify(hit).replace(/</g, '\\u003c');
+    const html = injectSeoIntoHtml(templateHtml, {
+      title: hit.tituloSeo,
+      description: hit.metadescripcion,
+      canonicalUrl: `${DEFAULT_ORIGIN}/flotillas/${encodeURIComponent(hit.slug)}`,
+      ogImage: DEFAULT_OG_IMAGE,
+      robots: 'index, follow',
+      jsonLd: buildDynamicFaqJsonLd(hit, 'flotillas'),
+      extraHeadScript: `<script>window.__INITIAL_DYNAMIC_LANDING__=${safeJson};</script>`,
+      ssrBodyHtml: buildDynamicLandingSsrBodyHtml(
+        hit,
+        buildFlotillasDynamicContent(hit),
+        false
+      ),
+    });
+    res.setHeader('Content-Type', 'text/html; charset=utf-8');
+    res.setHeader('Cache-Control', 'public, s-maxage=300, stale-while-revalidate=3600');
+    return res.status(200).send(html);
+  }
+
   // 5. Known structured prefixes with invalid/unknown params -> 404 (not promotional catch-all)
   const segments = cleanPathname.split('/').filter(Boolean);
   const isPromoExplicitPrefix =
@@ -721,6 +778,49 @@ export default async function handler(req, res) {
 
   if (segments.length > 1 && !isPromoExplicitPrefix) {
     return sendNotFoundHtml(res, templateHtml, {});
+  }
+
+  // 4d. Dynamic JASMAN Flotillas Landing (/flotillas/:slug)
+  if (lowerPathname.startsWith('/flotillas/')) {
+    const subParts = cleanPathname
+      .replace(/^\/flotillas\//i, '')
+      .split('/')
+      .filter(Boolean);
+    if (subParts.length !== 1) {
+      return sendNotFoundHtml(res, templateHtml, {
+        title: 'Página no encontrada | Flotillas JASMAN Automotriz',
+        description:
+          'La página de flotillas solicitada no existe o ya no está disponible en JASMAN Automotriz.',
+      });
+    }
+
+    const hit = await fetchDynamicLandingBySlug(subParts[0], 'flotillas');
+    if (!hit) {
+      return sendNotFoundHtml(res, templateHtml, {
+        title: 'Página no encontrada | Flotillas JASMAN Automotriz',
+        description:
+          'La página de flotillas solicitada no existe o ya no está disponible en JASMAN Automotriz.',
+      });
+    }
+
+    const safeJson = JSON.stringify(hit).replace(/</g, '\\u003c');
+    const html = injectSeoIntoHtml(templateHtml, {
+      title: hit.tituloSeo,
+      description: hit.metadescripcion,
+      canonicalUrl: `${DEFAULT_ORIGIN}/flotillas/${encodeURIComponent(hit.slug)}`,
+      ogImage: DEFAULT_OG_IMAGE,
+      robots: 'index, follow',
+      jsonLd: buildDynamicFaqJsonLd(hit, 'flotillas'),
+      extraHeadScript: `<script>window.__INITIAL_DYNAMIC_LANDING__=${safeJson};</script>`,
+      ssrBodyHtml: buildDynamicLandingSsrBodyHtml(
+        hit,
+        buildFlotillasDynamicContent(hit),
+        false
+      ),
+    });
+    res.setHeader('Content-Type', 'text/html; charset=utf-8');
+    res.setHeader('Cache-Control', 'public, s-maxage=300, stale-while-revalidate=3600');
+    return res.status(200).send(html);
   }
 
   // 6. Promotional landing routes (/promociones, /promociones/:slug, /llantas/:slug, or root /:slug)

@@ -8,7 +8,9 @@ const DEFAULT_SUPABASE_PUBLISHABLE_KEY =
   'sb_publishable_NA8xJ3trPZpPCXJjhHiEGw_nzPmEte7';
 const DEFAULT_SERVICIOS_TABLE = 'JAMAN SEO';
 const DEFAULT_TIRES_TABLE = 'JASMAN TIRES SEO';
+const DEFAULT_FLOTILLAS_TABLE = 'JASMAN FLOTILLAS';
 const FALLBACK_TIRES_TABLES = ['JASMAN TIRES', 'Tienda Dinamicas'];
+const FALLBACK_FLOTILLAS_TABLES = ['JASMAN FLOTILLAS SEO'];
 const REQUEST_TIMEOUT_MS = 12000;
 
 function readEnvVar(name) {
@@ -65,6 +67,14 @@ export const TIRES_SEO_TABLE = (
   readEnvVar('VITE_SUPABASE_TIRES_TABLE') ||
   readEnvVar('SUPABASE_TIRES_TABLE') ||
   DEFAULT_TIRES_TABLE
+)
+  .replace(/^"|"$/g, '')
+  .trim();
+
+export const FLOTILLAS_SEO_TABLE = (
+  readEnvVar('VITE_SUPABASE_FLOTILLAS_TABLE') ||
+  readEnvVar('SUPABASE_FLOTILLAS_TABLE') ||
+  DEFAULT_FLOTILLAS_TABLE
 )
   .replace(/^"|"$/g, '')
   .trim();
@@ -132,7 +142,11 @@ export function computeDynamicZona(ciudadRaw = '', estadoRaw = '') {
 
 export function normalizeFraseMidSentence(rawFrase = '', zona = '', kind = 'servicios') {
   const defaultFallback =
-    kind === 'tires' ? 'llantas para auto' : 'servicio automotriz';
+    kind === 'tires'
+      ? 'llantas para auto'
+      : kind === 'flotillas'
+        ? 'mantenimiento de flotillas'
+        : 'servicio automotriz';
   let f = String(rawFrase || defaultFallback).trim();
   if (!f) return defaultFallback;
 
@@ -185,7 +199,9 @@ export function normalizeDynamicLandingRow(raw, kind = 'servicios') {
     getField(raw, 'Excerpt', 'excerpt', 'Excerpt de página', 'excerptPagina') ||
     (kind === 'tires'
       ? `Encuentra opciones de ${frase} en ${zona} con JASMAN Tires. Explora marcas reconocidas, medidas compatibles y envío gratis a todo México.`
-      : `Si buscas ${frase} en ${zona}, consulta con JASMAN Automotriz nuestras opciones de mantenimiento, diagnóstico y reparación profesional para tu vehículo.`);
+      : kind === 'flotillas'
+        ? `Si tu empresa busca ${frase} en ${zona}, consulta las soluciones de mantenimiento preventivo y correctivo para flotillas de JASMAN Automotriz.`
+        : `Si buscas ${frase} en ${zona}, consulta con JASMAN Automotriz nuestras opciones de mantenimiento, diagnóstico y reparación profesional para tu vehículo.`);
 
   const tituloSeo =
     getField(raw, 'Titulo de SEO', 'Título de SEO', 'tituloSeo', 'titulo_seo') ||
@@ -337,11 +353,72 @@ export function buildTiresDynamicContent(landing) {
   };
 }
 
+/**
+ * Verbatim FAQ Hook, Excerpt, 8 Questions/Answers & Commercial CTA for JASMAN Flotillas.
+ */
+export function buildFlotillasDynamicContent(landing) {
+  const zona = landing?.zona || 'México';
+  const frase =
+    landing?.frase ||
+    normalizeFraseMidSentence(
+      landing?.fraseOriginal || landing?.titulo,
+      zona,
+      'flotillas'
+    );
+
+  return {
+    faqHook: `Todo lo que tu empresa necesita saber sobre ${frase} en ${zona}`,
+    faqExcerpt:
+      'Descubre cómo JASMAN Automotriz puede ayudarte a mantener tu flotilla en movimiento, optimizar tus procesos de mantenimiento y atender las necesidades de tus vehículos empresariales.',
+    faqs: [
+      {
+        question: `¿Qué soluciones ofrece JASMAN Automotriz relacionadas con ${frase} en ${zona}?`,
+        answer: `En JASMAN Automotriz ofrecemos soluciones de mantenimiento preventivo y correctivo, diagnóstico automotriz, frenos, suspensión, alineación, balanceo y suministro de llantas. Si tu empresa busca ${frase} en ${zona}, podemos ayudarte a identificar los servicios que necesita tu parque vehicular.`,
+      },
+      {
+        question: `¿Qué beneficios obtiene mi empresa al contratar servicios relacionados con ${frase} en ${zona}?`,
+        answer: `Con JASMAN Automotriz puedes organizar el mantenimiento de tus unidades, prevenir fallas mecánicas, controlar los gastos de reparación y reducir las interrupciones operativas. Nuestras soluciones relacionadas con ${frase} en ${zona} están orientadas a mantener tu flotilla en movimiento.`,
+      },
+      {
+        question: '¿Qué tipos de flotillas atiende JASMAN Automotriz?',
+        answer: `Ofrecemos servicios para flotillas de automóviles, camionetas, SUV, pickups y vehículos comerciales ligeros. Si buscas ${frase} en ${zona}, comparte las características de tus unidades para conocer las opciones de mantenimiento disponibles para tu empresa.`,
+      },
+      {
+        question: `¿JASMAN Automotriz ofrece mantenimiento de flotillas multimarca en ${zona}?`,
+        answer: `Sí. Atendemos vehículos de diferentes marcas, como Nissan, Chevrolet, Volkswagen, Toyota, Ford, Mazda y otras. Si necesitas información sobre ${frase} en ${zona}, consulta con nuestros especialistas la disponibilidad de servicios y refacciones para las unidades de tu flotilla.`,
+      },
+      {
+        question: `¿Cuánto cuesta contratar servicios relacionados con ${frase} en ${zona}?`,
+        answer: `El costo depende del número de vehículos, sus características, kilometraje, servicios requeridos y frecuencia de mantenimiento. En JASMAN Automotriz puedes solicitar una cotización empresarial personalizada de acuerdo con las necesidades de tu flotilla.`,
+      },
+      {
+        question: `¿JASMAN puede ayudarme a reducir los costos de mantenimiento de mi flotilla en ${zona}?`,
+        answer: `La planificación del mantenimiento preventivo puede ayudar a identificar desgastes, evitar reparaciones imprevistas y controlar los costos operativos. Nuestras soluciones relacionadas con ${frase} en ${zona} buscan contribuir a una administración más eficiente de tus vehículos empresariales.`,
+      },
+      {
+        question: '¿JASMAN Automotriz cuenta con cobertura para flotillas a nivel nacional?',
+        answer: `JASMAN cuenta con una red de más de 70 sucursales en México. Si tu empresa busca ${frase} en ${zona}, consulta nuestras opciones de atención y la disponibilidad de servicios en las sucursales correspondientes a tus operaciones.`,
+      },
+      {
+        question: `¿Cómo solicitar una propuesta empresarial relacionada con ${frase} en ${zona}?`,
+        answer: `Contacta directamente al equipo de JASMAN Automotriz a través de nuestro formulario o WhatsApp. Comparte el número de unidades, tipos de vehículos, ubicaciones y servicios requeridos para conocer las opciones comerciales y solicitar una propuesta adaptada a tu empresa.`,
+      },
+    ],
+    ctaHook: `¿Tu empresa busca soluciones de ${frase} en ${zona}? ¡Mantén tu flotilla en movimiento con JASMAN!`,
+    ctaExcerpt:
+      'Tu negocio no puede detenerse. Optimiza el mantenimiento de tus vehículos empresariales con JASMAN Automotriz y nuestra red de sucursales en México. Solicita una propuesta personalizada para tu flotilla.',
+    ctaPrimaryLabel: 'Solicitar propuesta empresarial',
+    ctaSecondaryLabel: 'Cotizar mi flotilla por WhatsApp',
+  };
+}
+
 export function buildDynamicFaqJsonLd(landing, kind = 'servicios') {
   const content =
     kind === 'tires'
       ? buildTiresDynamicContent(landing)
-      : buildAutomotrizDynamicContent(landing);
+      : kind === 'flotillas'
+        ? buildFlotillasDynamicContent(landing)
+        : buildAutomotrizDynamicContent(landing);
   return {
     '@context': 'https://schema.org',
     '@type': 'FAQPage',
@@ -423,7 +500,9 @@ export async function fetchDynamicLandingBySlug(rawSlug, kind = 'servicios') {
   const tablesToCheck =
     kind === 'tires'
       ? [TIRES_SEO_TABLE, ...FALLBACK_TIRES_TABLES]
-      : [SERVICIOS_SEO_TABLE];
+      : kind === 'flotillas'
+        ? [FLOTILLAS_SEO_TABLE, ...FALLBACK_FLOTILLAS_TABLES]
+        : [SERVICIOS_SEO_TABLE];
 
   for (const tbl of tablesToCheck) {
     try {
@@ -449,8 +528,17 @@ export async function fetchDynamicLandingBySlug(rawSlug, kind = 'servicios') {
 export async function fetchAllDynamicSitemapSlugs(kind = 'servicios', maxUrls = 50000) {
   const limit = Math.min(Math.max(1, Number(maxUrls) || 50000), 50000);
   const rpcName =
-    kind === 'tires' ? 'get_tires_sitemap_slugs' : 'get_servicios_sitemap_slugs';
-  const tableName = kind === 'tires' ? TIRES_SEO_TABLE : SERVICIOS_SEO_TABLE;
+    kind === 'tires'
+      ? 'get_tires_sitemap_slugs'
+      : kind === 'flotillas'
+        ? 'get_flotillas_sitemap_slugs_json'
+        : 'get_servicios_sitemap_slugs';
+  const tableName =
+    kind === 'tires'
+      ? TIRES_SEO_TABLE
+      : kind === 'flotillas'
+        ? FLOTILLAS_SEO_TABLE
+        : SERVICIOS_SEO_TABLE;
 
   try {
     const rpcRes = await fetchWithTimeout(
