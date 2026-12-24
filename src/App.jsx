@@ -270,8 +270,9 @@ export default function App() {
         !isPromoSlugUnderLlantas &&
         !isMetaAdminRoute &&
         !isLinktreeRoute &&
-        !pathname.includes('alineacion') &&
-        !pathname.includes('alineación') && (
+        !pathname.startsWith('/alineacion') &&
+        !pathname.startsWith('/alineación') &&
+        !pathname.startsWith('/promocion') && (
           <>
             <TiendaLiveChatWidget
               stackedAboveWhatsApp

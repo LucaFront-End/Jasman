@@ -647,6 +647,7 @@ export default function DynamicLocationSeoSections({
 
                   {isOpen && (
                     <div
+                      className="jasman-faq-answer"
                       style={{
                         padding: '0 22px 20px 66px',
                         fontSize: 14.5,
@@ -832,6 +833,11 @@ export default function DynamicLocationSeoSections({
         @media (max-width: 920px) {
           .jasman-seo-editorial-grid {
             grid-template-columns: minmax(0, 1fr) !important;
+          }
+        }
+        @media (max-width: 640px) {
+          .jasman-faq-answer {
+            padding: 0 18px 18px 18px !important;
           }
         }
       `}</style>
