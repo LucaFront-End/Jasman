@@ -67,7 +67,12 @@ export function buildSeoHeadMarkup({
     for (const obj of ldObjects) {
       if (!obj) continue;
       const serialized = JSON.stringify(obj).replace(/</g, '\\u003c');
-      lines.push(`<script type="application/ld+json">${serialized}</script>`);
+      const id = obj['@type'] === 'FAQPage'
+        ? ' id="jasman-dynamic-faq-jsonld"'
+        : obj['@type'] === 'Service'
+          ? ' id="jasman-dynamic-service-jsonld"'
+          : '';
+      lines.push(`<script type="application/ld+json"${id}>${serialized}</script>`);
     }
   }
 
@@ -129,16 +134,22 @@ export function injectSeoIntoHtml(templateHtml = '', meta = {}) {
 
 export function buildDynamicLandingSsrBodyHtml(landing, content, isLight = false) {
   if (!landing) return '';
-  const bg = isLight ? '#F5F5F7' : '#0B1120';
+  const isFlotillas = landing.kind === 'flotillas';
+  const bg = isFlotillas
+    ? 'linear-gradient(155deg, #0B1120 0%, #131B33 55%, #0F152A 100%)'
+    : isLight ? '#F5F5F7' : '#0B1120';
   const fg = isLight ? '#1A1F36' : '#FFFFFF';
   const muted = isLight ? '#475569' : 'rgba(255,255,255,0.8)';
-  const imgTitle = landing.titulo || landing.tituloPagina || 'JASMAN Automotriz';
+  const imgTitle = landing.imageTitle || landing.titulo || landing.tituloPagina || 'JASMAN Automotriz';
   const imgSrc =
     landing.kind === 'tires'
       ? `${CANONICAL_ORIGIN}/images/service-tires.png`
-      : landing.kind === 'flotillas'
-        ? `${CANONICAL_ORIGIN}/images/timeline-2015-presencia-nacional.jpg`
-        : `${CANONICAL_ORIGIN}/images/home-about-jasman.jpg`;
+      : `${CANONICAL_ORIGIN}/images/home-about-jasman.jpg`;
+  const heroImage = isFlotillas ? '' : `<img data-seo-hero-img="true" src="${escapeHtmlAttr(
+    imgSrc
+  )}" alt="${escapeHtmlAttr(imgTitle)}" title="${escapeHtmlAttr(
+    imgTitle
+  )}" width="1200" height="630" style="width:100%;max-width:720px;height:auto;border-radius:16px;margin:0 0 28px;display:block;" />`;
   const faqHtml = Array.isArray(content?.faqs)
     ? content.faqs
         .map(
@@ -154,11 +165,7 @@ export function buildDynamicLandingSsrBodyHtml(landing, content, isLight = false
     landing.tituloPagina || landing.titulo
   )}</h1><p style="font-size:16px;line-height:1.65;color:${muted};margin:0 0 24px;">${escapeHtmlText(
     landing.excerpt
-  )}</p><img data-seo-hero-img="true" src="${escapeHtmlAttr(
-    imgSrc
-  )}" alt="${escapeHtmlAttr(imgTitle)}" title="${escapeHtmlAttr(
-    imgTitle
-  )}" width="1200" height="630" style="width:100%;max-width:720px;height:auto;border-radius:16px;margin:0 0 28px;display:block;" /><section style="margin-bottom:32px;"><h2 style="font-size:24px;margin:0 0 12px;">Cobertura en ${escapeHtmlText(
+  )}</p>${heroImage}<section style="margin-bottom:32px;"><h2 style="font-size:24px;margin:0 0 12px;">Cobertura en ${escapeHtmlText(
     landing.zona
   )}</h2><p style="font-size:15px;line-height:1.7;color:${muted};margin:0;">${escapeHtmlText(
     landing.parrafoSeo
@@ -189,7 +196,7 @@ export function buildOrganizationJsonLd(isStore = false) {
   };
 }
 
-export function buildServiceJsonLd({ title, description, slug, branch = null }) {
+export function buildServiceJsonLd({ title, description, slug, branch = null, areaServed = 'México' }) {
   const url = branch
     ? `${CANONICAL_ORIGIN}/sucursales/${branch.id}/${slug}`
     : `${CANONICAL_ORIGIN}/servicios/${slug}`;
@@ -215,7 +222,7 @@ export function buildServiceJsonLd({ title, description, slug, branch = null }) 
         : {}),
       ...(branch?.phone ? { telephone: branch.phone } : {}),
     },
-    areaServed: branch?.city || 'México',
+    areaServed: branch?.city || areaServed,
   };
 }
 

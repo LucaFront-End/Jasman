@@ -343,10 +343,6 @@ export default function FlotillasPage() {
     ? directFlotillasWaUrl
     : `https://api.whatsapp.com/send/?phone=${FLOTILLAS_CONTACT.whatsappPhone}&text=${encodeURIComponent('SW - Hola, me interesa el servicio de flotillas de Jasman')}`;
 
-  const flotillasHeroImageTitle = dynamicLanding
-    ? dynamicLanding.titulo || dynamicLanding.tituloPagina
-    : 'Mantenimiento de Flotillas | JASMAN Automotriz';
-
   return (
     <>
       {/* ═══════ 1. FIRST-SCREEN HERO + LIVE ISOMETRIC WORKSHOP ═══════ */}
@@ -360,22 +356,6 @@ export default function FlotillasPage() {
           borderBottom: '1px solid rgba(255,255,255,0.06)',
         }}
       >
-        <img
-          src="/images/timeline-2015-presencia-nacional.jpg"
-          alt={flotillasHeroImageTitle}
-          title={flotillasHeroImageTitle}
-          data-seo-hero-img="true"
-          style={{
-            position: 'absolute',
-            inset: 0,
-            width: '100%',
-            height: '100%',
-            objectFit: 'cover',
-            opacity: 0.09,
-            filter: 'blur(2px)',
-            pointerEvents: 'none',
-          }}
-        />
         <div
           aria-hidden="true"
           style={{

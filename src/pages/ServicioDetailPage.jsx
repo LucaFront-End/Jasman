@@ -1,5 +1,5 @@
 import { useEffect, useMemo } from 'react';
-import { useParams, Link } from 'react-router-dom';
+import { useLocation, useParams, Link } from 'react-router-dom';
 import PageHero from '../components/PageHero';
 import ServiceActionCard from '../components/ServiceActionCard';
 import DynamicLocationSeoSections from '../components/DynamicLocationSeoSections';
@@ -7,11 +7,11 @@ import { C, F } from '../hooks/useAnimations';
 import { useDynamicSeoLanding } from '../hooks/useDynamicSeoLanding';
 import { servicios, paquetes } from '../data/serviciosData';
 import { sucursales as staticSucursales } from '../data/sucursalesData';
-import { CANONICAL_ORIGIN, DEFAULT_OG_IMAGE } from '../data/seoMetadata';
+import { DEFAULT_OG_IMAGE } from '../data/seoMetadata';
+import { buildServicioZonaSeo } from '../services/servicioZonaSeo';
 import { useWixSucursales } from '../hooks/useWixSucursales';
 import {
   applyDynamicHeadTags,
-  buildDynamicFaqJsonLd,
   setActiveDynamicLandingContext,
 } from '../services/dynamicSeoService';
 import {
@@ -45,6 +45,7 @@ const POPULAR_SERVICE_SLUGS = [
 
 export default function ServicioDetailPage() {
   const { slug, branchSlug, landingSlug } = useParams();
+  const isCiudadAlias = useLocation().pathname.toLowerCase().startsWith('/ciudad/');
   const sucursales = useWixSucursales(staticSucursales);
   const service = [...servicios, ...paquetes].find((s) => s.slug === slug);
   const branch = branchSlug ? sucursales.find((s) => s.id === branchSlug) : null;
@@ -56,28 +57,25 @@ export default function ServicioDetailPage() {
     notFound: landingNotFound,
   } = useDynamicSeoLanding(landingSlug, 'servicios');
 
+  const detail = useMemo(
+    () => dynamicLanding && service
+      ? buildServicioZonaSeo(dynamicLanding, service, isCiudadAlias)
+      : null,
+    [dynamicLanding, service, isCiudadAlias]
+  );
+
   useEffect(() => {
     if (!cleanLandingSlug) {
       setActiveDynamicLandingContext(null);
       return undefined;
     }
 
-    if (dynamicLanding && service) {
-      const landingTitle =
-        dynamicLanding.tituloPagina || dynamicLanding.titulo || 'JASMAN Automotriz';
+    if (detail) {
       setActiveDynamicLandingContext({
         landing: dynamicLanding,
         serviceTitle: service.title,
       });
-      const cleanupHead = applyDynamicHeadTags({
-        title: `${service.title} en ${dynamicLanding.zona} — ${landingTitle} | JASMAN Automotriz`,
-        description: `${service.description} Solicita ${service.title} en ${dynamicLanding.zona} con JASMAN Automotriz (${landingTitle}). Escaneo de 72 puntos y garantía por escrito.`,
-        canonicalUrl: `${CANONICAL_ORIGIN}/servicios/${encodeURIComponent(dynamicLanding.slug)}/${encodeURIComponent(service.slug)}`,
-        ogImage: DEFAULT_OG_IMAGE,
-        imageTitle: `${service.title} en ${dynamicLanding.zona}`,
-        robots: 'index, follow',
-        faqJsonLd: buildDynamicFaqJsonLd(dynamicLanding, 'servicios'),
-      });
+      const cleanupHead = applyDynamicHeadTags(detail.meta);
       return () => {
         setActiveDynamicLandingContext(null);
         cleanupHead();
@@ -97,7 +95,7 @@ export default function ServicioDetailPage() {
     }
 
     return undefined;
-  }, [cleanLandingSlug, dynamicLanding, landingNotFound, service]);
+  }, [cleanLandingSlug, detail, dynamicLanding, landingNotFound, service]);
 
   const related = useMemo(() => {
     if (!service) return [];
@@ -224,9 +222,7 @@ export default function ServicioDetailPage() {
 
   const heroSubtitle = branch
     ? `${service.description} Disponible en Jasman Suc. ${branch.name} (${branch.city}, ${branch.state}) con técnicos certificados, escaneo de 72 puntos y garantía por escrito.`
-    : dynamicLanding
-      ? `${service.description} Atención especializada de JASMAN Automotriz si buscas ${dynamicLanding.frase} en ${dynamicLanding.zona}, con técnicos certificados, escaneo de 72 puntos y garantía por escrito.`
-      : service.description;
+    : detail?.page.excerpt || service.description;
 
   const heroBreadcrumbs = branch
     ? [
@@ -784,9 +780,11 @@ export default function ServicioDetailPage() {
         )}
       </section>
 
-      {!branch && dynamicLanding && (
+      {!branch && detail && (
         <DynamicLocationSeoSections
-          landing={dynamicLanding}
+          key={detail.meta.canonicalUrl}
+          landing={detail.page}
+          content={detail.content}
           kind="servicios"
         />
       )}

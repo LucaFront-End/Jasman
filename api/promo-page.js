@@ -24,9 +24,9 @@ import { servicios, paquetes } from '../src/data/serviciosData.js';
 import {
   buildDynamicLandingSsrBodyHtml,
   buildProductJsonLd,
-  buildServiceJsonLd,
   injectSeoIntoHtml,
 } from '../src/data/seoHtmlInjector.js';
+import { buildServicioZonaSeo } from '../src/services/servicioZonaSeo.js';
 import {
   buildAutomotrizDynamicContent,
   buildDynamicFaqJsonLd,
@@ -699,23 +699,13 @@ export default async function handler(req, res) {
         });
       }
 
-      const landingTitle = hit.tituloPagina || hit.titulo || 'JASMAN Automotriz';
+      const { page, content, meta } = buildServicioZonaSeo(hit, matchedService, isCiudadAlias);
       const safeJson = JSON.stringify(hit).replace(/</g, '\\u003c');
       const html = injectSeoIntoHtml(templateHtml, {
-        title: `${matchedService.title} en ${hit.zona} — ${landingTitle} | JASMAN Automotriz`,
-        description: `${matchedService.description} Solicita ${matchedService.title} en ${hit.zona} con JASMAN Automotriz (${landingTitle}). Escaneo de 72 puntos y garantía por escrito.`,
-        canonicalUrl: `${DEFAULT_ORIGIN}/servicios/${encodeURIComponent(hit.slug)}/${encodeURIComponent(matchedService.slug)}`,
-        ogImage: DEFAULT_OG_IMAGE,
-        robots: isCiudadAlias ? 'noindex, follow' : 'index, follow',
-        jsonLd: [
-          buildServiceJsonLd({
-            title: `${matchedService.title} en ${hit.zona}`,
-            description: matchedService.description,
-            slug: `${hit.slug}/${matchedService.slug}`,
-          }),
-          buildDynamicFaqJsonLd(hit, 'servicios'),
-        ],
+        ...meta,
+        jsonLd: [meta.serviceJsonLd, meta.faqJsonLd],
         extraHeadScript: `<script>window.__INITIAL_DYNAMIC_LANDING__=${safeJson};</script>`,
+        ssrBodyHtml: buildDynamicLandingSsrBodyHtml(page, content),
       });
       res.setHeader('Content-Type', 'text/html; charset=utf-8');
       res.setHeader('Cache-Control', 'public, s-maxage=300, stale-while-revalidate=3600');

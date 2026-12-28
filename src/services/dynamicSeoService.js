@@ -419,10 +419,14 @@ export function buildDynamicFaqJsonLd(landing, kind = 'servicios') {
       : kind === 'flotillas'
         ? buildFlotillasDynamicContent(landing)
         : buildAutomotrizDynamicContent(landing);
+  return buildFaqJsonLd(content.faqs);
+}
+
+export function buildFaqJsonLd(faqs) {
   return {
     '@context': 'https://schema.org',
     '@type': 'FAQPage',
-    mainEntity: content.faqs.map((item) => ({
+    mainEntity: faqs.map((item) => ({
       '@type': 'Question',
       name: item.question,
       acceptedAnswer: {
@@ -525,7 +529,7 @@ export async function fetchDynamicLandingBySlug(rawSlug, kind = 'servicios') {
   return null;
 }
 
-export async function fetchAllDynamicSitemapSlugs(kind = 'servicios', maxUrls = 50000) {
+export async function fetchAllDynamicSitemapSlugs(kind = 'servicios', maxUrls = 50000, start = 0) {
   const limit = Math.min(Math.max(1, Number(maxUrls) || 50000), 50000);
   const rpcName =
     kind === 'tires'
@@ -541,12 +545,13 @@ export async function fetchAllDynamicSitemapSlugs(kind = 'servicios', maxUrls = 
         : SERVICIOS_SEO_TABLE;
 
   try {
+    // The RPC returns one JSON array in ID order. Fetch only the requested slice.
     const rpcRes = await fetchWithTimeout(
       `${SUPABASE_URL}/rest/v1/rpc/${rpcName}`,
       {
         method: 'POST',
         headers: buildSupabaseHeaders({ 'Content-Type': 'application/json' }),
-        body: JSON.stringify({ p_limit: limit, p_offset: 0 }),
+        body: JSON.stringify({ p_limit: limit, p_offset: start }),
       },
       15000
     );
@@ -560,7 +565,7 @@ export async function fetchAllDynamicSitemapSlugs(kind = 'servicios', maxUrls = 
     // fallback to paginated table query
   }
 
-  const pageSize = 1000;
+  const pageSize = Math.min(limit, 1000);
   const waveSize = 8;
   const base = `${SUPABASE_URL}/rest/v1/${encodeURIComponent(tableName)}`;
   const headers = buildSupabaseHeaders();
@@ -572,7 +577,7 @@ export async function fetchAllDynamicSitemapSlugs(kind = 'servicios', maxUrls = 
     const pagesInWave = Math.min(waveSize, remainingPages);
     const promises = [];
     for (let i = 0; i < pagesInWave; i++) {
-      const pageOffset = offset + i * pageSize;
+      const pageOffset = start + offset + i * pageSize;
       promises.push(
         fetchWithTimeout(`${base}?select=Slug&order=id.asc&limit=${pageSize}&offset=${pageOffset}`, {
           headers,
@@ -636,6 +641,8 @@ export function syncPrimarySeoImageAttributes(pageTitle) {
     return;
   }
 
+  // Flotillas has a gradient hero. Its first image is a client logo.
+  if (document.querySelector('main .flotillas-hero-sec')) return;
   const fallbackImg = document.querySelector('main img');
   if (fallbackImg) {
     fallbackImg.setAttribute('alt', cleanTitle);
@@ -654,6 +661,7 @@ export function applyDynamicHeadTags({
   imageTitle = '',
   robots = 'index, follow',
   faqJsonLd = null,
+  serviceJsonLd = null,
 }) {
   if (typeof document === 'undefined') return () => {};
 
@@ -774,21 +782,27 @@ export function applyDynamicHeadTags({
     );
   }
 
-  let scriptEl = document.getElementById('jasman-dynamic-faq-jsonld');
-  if (faqJsonLd) {
+  // Reuse the server-rendered scripts on first load and replace them on navigation.
+  const setJsonLd = (id, data) => {
+    let scriptEl = document.getElementById(id);
+    if (!data) {
+      scriptEl?.remove();
+      return;
+    }
     if (!scriptEl) {
       scriptEl = document.createElement('script');
       scriptEl.type = 'application/ld+json';
-      scriptEl.id = 'jasman-dynamic-faq-jsonld';
+      scriptEl.id = id;
       document.head.appendChild(scriptEl);
     }
-    scriptEl.textContent = JSON.stringify(faqJsonLd);
-  } else if (scriptEl) {
-    scriptEl.remove();
-  }
+    scriptEl.textContent = JSON.stringify(data);
+    return scriptEl;
+  };
+  const faqScript = setJsonLd('jasman-dynamic-faq-jsonld', faqJsonLd);
+  const serviceScript = setJsonLd('jasman-dynamic-service-jsonld', serviceJsonLd);
 
   return () => {
-    const existing = document.getElementById('jasman-dynamic-faq-jsonld');
-    if (existing) existing.remove();
+    faqScript?.remove();
+    serviceScript?.remove();
   };
 }

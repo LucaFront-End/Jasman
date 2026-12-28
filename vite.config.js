@@ -10,16 +10,24 @@ function localVercelApiPlugin() {
     name: 'local-vercel-api',
     configureServer(server) {
       server.middlewares.use(async (req, res, next) => {
-        if (!req.url || !req.url.startsWith('/api/')) {
+        if (!req.url || (!req.url.startsWith('/api/') && !req.url.startsWith('/sitemap'))) {
           return next();
         }
         try {
           const parsedUrl = new URL(req.url, 'http://localhost');
+          // Mirror the Vercel sitemap rewrites during local development.
+          const sitemap = parsedUrl.pathname.match(/^\/sitemap(?:-([a-z-]+?)(?:-(\d+))?)?\.xml$/);
+          if (sitemap) {
+            parsedUrl.pathname = '/api/sitemap';
+            parsedUrl.searchParams.set('type', sitemap[1] || 'index');
+            if (sitemap[2]) parsedUrl.searchParams.set('page', sitemap[2]);
+          }
           const routeName = parsedUrl.pathname.replace(/^\/api\//, '').replace(/\.js$/, '');
           if (
             routeName !== 'wix-inbox' &&
             routeName !== 'wix-oauth-check' &&
             routeName !== 'order' &&
+            routeName !== 'sitemap' &&
             routeName !== 'tracking-config' &&
             routeName !== 'checkout' &&
             routeName !== 'catalog-feed'
@@ -32,6 +40,7 @@ function localVercelApiPlugin() {
             res.statusCode = code;
             return res;
           };
+          res.send = (payload) => res.end(payload);
           res.json = (payload) => {
             if (!res.headersSent) {
               res.setHeader('Content-Type', 'application/json; charset=utf-8');

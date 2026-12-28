@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { lazy, Suspense, useEffect } from 'react';
 import { Routes, Route, useLocation, useParams } from 'react-router-dom';
 import { servicios, paquetes } from './data/serviciosData';
 import Navbar from './components/Navbar';
@@ -9,7 +9,6 @@ import TiendaLiveChatWidget from './components/tienda/TiendaLiveChatWidget';
 import HomePage from './pages/HomePage';
 import NosotrosPage from './pages/NosotrosPage';
 import ServiciosPage from './pages/ServiciosPage';
-import ServicioDetailPage from './pages/ServicioDetailPage';
 import SucursalesPage from './pages/SucursalesPage';
 import SucursalDetailPage from './pages/SucursalDetailPage';
 import FlotillasPage from './pages/FlotillasPage';
@@ -42,6 +41,21 @@ function ScrollToTop() {
 const STATIC_SERVICE_SLUGS = new Set(
   [...servicios, ...paquetes].map((s) => String(s.slug || '').toLowerCase())
 );
+
+// Keep the full service FAQ library out of the home and store bundles.
+const ServiceDetail = lazy(() => import('./pages/ServicioDetailPage'));
+
+function ServicioDetailPage() {
+  return (
+    <Suspense fallback={
+      <div role="status" style={{ minHeight: '72vh', background: '#1A1F36', color: 'white', padding: '140px 24px', textAlign: 'center' }}>
+        Cargando servicio…
+      </div>
+    }>
+      <ServiceDetail />
+    </Suspense>
+  );
+}
 
 function ServiciosSlugRouter() {
   const { slug } = useParams();

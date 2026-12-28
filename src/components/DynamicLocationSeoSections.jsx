@@ -433,6 +433,7 @@ export function MexicoDynamicStateMap({
 export default function DynamicLocationSeoSections({
   landing,
   kind = 'servicios',
+  content: serviceContent = null,
   onPrimaryAction = null,
 }) {
   const [openFaqIndex, setOpenFaqIndex] = useState(0);
@@ -441,11 +442,11 @@ export default function DynamicLocationSeoSections({
 
   const isTires = kind === 'tires';
   const isFlotillas = kind === 'flotillas';
-  const content = isTires
+  const content = serviceContent ?? (isTires
     ? buildTiresDynamicContent(landing)
     : isFlotillas
       ? buildFlotillasDynamicContent(landing)
-      : buildAutomotrizDynamicContent(landing);
+      : buildAutomotrizDynamicContent(landing));
 
   const whatsappTitle = landing.titulo || landing.tituloPagina;
   const seoImageTitle = landing.titulo || landing.tituloPagina;

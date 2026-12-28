@@ -33,6 +33,14 @@
       "destination": "/api/sitemap?type=servicios-dinamicos"
     },
     {
+      "source": "/sitemap-servicios-por-zona.xml",
+      "destination": "/api/sitemap?type=servicios-por-zona"
+    },
+    {
+      "source": "/sitemap-servicios-por-zona-:page(\\d+).xml",
+      "destination": "/api/sitemap?type=servicios-por-zona&page=:page"
+    },
+    {
       "source": "/sitemap-llantas-dinamicas.xml",
       "destination": "/api/sitemap?type=llantas-dinamicas"
     },
