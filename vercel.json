@@ -1,4 +1,11 @@
 {
+  "redirects": [
+    {
+      "source": "/sitemap-servicios-por-zona-:page(\\d+).xml",
+      "destination": "/sitemap-servicios-por-zona.xml",
+      "permanent": true
+    }
+  ],
   "rewrites": [
     {
       "source": "/merchant.tsv",
@@ -35,10 +42,6 @@
     {
       "source": "/sitemap-servicios-por-zona.xml",
       "destination": "/api/sitemap?type=servicios-por-zona"
-    },
-    {
-      "source": "/sitemap-servicios-por-zona-:page(\\d+).xml",
-      "destination": "/api/sitemap?type=servicios-por-zona&page=:page"
     },
     {
       "source": "/sitemap-llantas-dinamicas.xml",
