@@ -16,14 +16,11 @@ function localVercelApiPlugin() {
         try {
           const parsedUrl = new URL(req.url, 'http://localhost');
           // Mirror the Vercel sitemap rewrites during local development.
-          if (/^\/sitemap-servicios-por-zona-\d+\.xml$/.test(parsedUrl.pathname)) {
-            res.writeHead(308, { Location: '/sitemap-servicios-por-zona.xml' });
-            return res.end();
-          }
-          const sitemap = parsedUrl.pathname.match(/^\/sitemap(?:-([a-z-]+))?\.xml$/);
+          const sitemap = parsedUrl.pathname.match(/^\/sitemap(?:-([a-z-]+?)(?:-(\d+))?)?\.xml$/);
           if (sitemap) {
             parsedUrl.pathname = '/api/sitemap';
             parsedUrl.searchParams.set('type', sitemap[1] || 'index');
+            if (sitemap[2]) parsedUrl.searchParams.set('page', sitemap[2]);
           }
           const routeName = parsedUrl.pathname.replace(/^\/api\//, '').replace(/\.js$/, '');
           if (

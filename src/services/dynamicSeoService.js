@@ -529,57 +529,6 @@ export async function fetchDynamicLandingBySlug(rawSlug, kind = 'servicios') {
   return null;
 }
 
-// Different search phrases can describe the same place. Keep the first valid
-// landing in ID order for each city/state pair, even across Supabase pages.
-export async function fetchServiceZoneSitemapSlugs() {
-  const table = `${SUPABASE_URL}/rest/v1/${encodeURIComponent(SERVICIOS_SEO_TABLE)}`;
-  const query = 'select=Slug,Ciudad%20o%20Zona,Estado&order=id.asc';
-  const zones = new Map();
-
-  async function readPage(offset, limit) {
-    const response = await fetchWithTimeout(`${table}?${query}&limit=${limit}&offset=${offset}`, {
-      headers: buildSupabaseHeaders(offset === 0 ? { Prefer: 'count=exact' } : {}),
-      cache: 'no-store',
-    });
-    if (!response.ok) throw new Error(`Service zones query failed (${response.status})`);
-    const rows = await response.json();
-    if (!Array.isArray(rows) || (offset > 0 && rows.length !== limit)) {
-      throw new Error('Incomplete service zones response');
-    }
-    return { rows, range: response.headers.get('content-range') };
-  }
-
-  function addZones(rows) {
-    for (const row of rows) {
-      const slug = cleanDynamicSlug(row.Slug);
-      const city = getField(row, 'Ciudad o Zona').toLowerCase();
-      const state = getField(row, 'Estado').toLowerCase();
-      if (!slug || slug.includes('/') || (!city && !state)) continue;
-      const key = JSON.stringify([city, state]);
-      if (!zones.has(key)) zones.set(key, slug);
-    }
-  }
-
-  const first = await readPage(0, 1000);
-  const total = Number(first.range?.split('/')[1]);
-  const pageSize = first.rows.length;
-  if (!Number.isSafeInteger(total) || total < pageSize || (total && !pageSize)) {
-    throw new Error('Invalid service zones count');
-  }
-  addZones(first.rows);
-  const waveSize = 8;
-  for (let start = pageSize; start < total; start += waveSize * pageSize) {
-    const pages = [];
-    const end = Math.min(start + waveSize * pageSize, total);
-    for (let offset = start; offset < end; offset += pageSize) {
-      pages.push(readPage(offset, Math.min(pageSize, total - offset)));
-    }
-    // Promise.all preserves ID order even if later pages arrive first.
-    for (const page of await Promise.all(pages)) addZones(page.rows);
-  }
-  return [...zones.values()];
-}
-
 export async function fetchAllDynamicSitemapSlugs(kind = 'servicios', maxUrls = 50000, start = 0) {
   const limit = Math.min(Math.max(1, Number(maxUrls) || 50000), 50000);
   const rpcName =

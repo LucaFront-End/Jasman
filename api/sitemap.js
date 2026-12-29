@@ -25,10 +25,7 @@ import { items } from '@wix/data';
 import { servicios, paquetes } from '../src/data/serviciosData.js';
 import { sucursales as staticSucursales } from '../src/data/sucursalesData.js';
 import { vacantes as staticVacantes } from '../src/data/vacantesData.js';
-import {
-  fetchAllDynamicSitemapSlugs,
-  fetchServiceZoneSitemapSlugs,
-} from '../src/services/dynamicSeoService.js';
+import { fetchAllDynamicSitemapSlugs } from '../src/services/dynamicSeoService.js';
 
 const WIX_CLIENT_ID = '5aabc542-16cf-44de-bedf-d8eb7ad08c46';
 const DEFAULT_ORIGIN = 'https://www.jasman.com.mx';
@@ -259,7 +256,15 @@ function renderUrlsetXml(entries) {
   ].join('\n');
 }
 
+// Keep each response small even before gzip. Split only between locations so
+// every service for a given location is always in the same XML file.
 const SERVICE_SLUGS = [...new Set([...servicios, ...paquetes].map((s) => s.slug).filter(Boolean))];
+const ZONES_PER_FILE = Math.max(1, Math.floor(10000 / SERVICE_SLUGS.length));
+
+async function getServiceZones(limit, start) {
+  const slugs = await fetchAllDynamicSitemapSlugs('servicios', limit, start);
+  return [...new Set(slugs.filter((slug) => slug && !slug.includes('/')))];
+}
 
 function renderDynamicSupabaseUrlsetXml(origin, prefixPath, slugs, todayIso, children = null) {
   const seen = new Set();
@@ -565,8 +570,12 @@ const SITEMAP_BUILDERS = {
     return renderDynamicSupabaseUrlsetXml(origin, '/servicios', slugs, todayIso);
   },
 
-  'servicios-por-zona': async ({ origin, todayIso }) => {
-    const zones = await fetchServiceZoneSitemapSlugs();
+  'servicios-por-zona': async ({ origin, todayIso, page = '1' }) => {
+    if (!/^[1-9]\d*$/.test(String(page))) return null;
+    const start = (Number(page) - 1) * ZONES_PER_FILE;
+    if (start >= 50000) return null;
+    const zones = await getServiceZones(ZONES_PER_FILE, start);
+    if (!zones.length) return null;
     return renderDynamicSupabaseUrlsetXml(
       origin, '/servicios', zones, todayIso, SERVICE_SLUGS
     );
@@ -595,15 +604,20 @@ export default async function handler(req, res) {
 
   let xml;
   if (!sitemapType || sitemapType === 'index') {
-    const [servicesSample, tiresSample, flotillasSample] = await Promise.all([
-      fetchAllDynamicSitemapSlugs('servicios', 1).catch(() => []),
+    const [serviceZones, tiresSample, flotillasSample] = await Promise.all([
+      getServiceZones().catch(() => []),
       fetchAllDynamicSitemapSlugs('tires', 1).catch(() => []),
       fetchAllDynamicSitemapSlugs('flotillas', 1).catch(() => []),
     ]);
 
     const dynamicPaths = [];
-    if (servicesSample.length > 0) {
-      dynamicPaths.push('/sitemap-servicios-dinamicos.xml', '/sitemap-servicios-por-zona.xml');
+    if (serviceZones.length > 0) {
+      dynamicPaths.push('/sitemap-servicios-dinamicos.xml');
+      const files = Math.ceil(serviceZones.length / ZONES_PER_FILE);
+      for (let page = 1; page <= files; page++) {
+        const suffix = page === 1 ? '' : `-${page}`;
+        dynamicPaths.push(`/sitemap-servicios-por-zona${suffix}.xml`);
+      }
     }
     if (Array.isArray(tiresSample) && tiresSample.length > 0) {
       dynamicPaths.push('/sitemap-llantas-dinamicas.xml');
@@ -620,7 +634,8 @@ export default async function handler(req, res) {
     ];
     xml = renderSitemapIndexXml(origin, todayIso, orderedPaths);
   } else if (Object.hasOwn(SITEMAP_BUILDERS, sitemapType)) {
-    xml = await SITEMAP_BUILDERS[sitemapType]({ origin, todayIso });
+    xml = await SITEMAP_BUILDERS[sitemapType]({ origin, todayIso, page: req.query?.page });
+    if (xml === null) return res.status(404).json({ error: 'Unknown sitemap page' });
   } else {
     return res.status(404).json({ error: 'Unknown sitemap type' });
   }
